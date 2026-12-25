@@ -100,8 +100,8 @@ export class ThrownLine {
     this.active = false; this.hide();
   }
   hide() { this.active = false; this.line.mesh.visible = false; for (const r of this.burst) r.mesh.visible = false; }
-  fire(x, y, delay) {
-    Object.assign(this, { active: true, x, y, t: -delay, stay: 0.5 + Math.random() * 0.9, bend: (Math.random() - 0.5) * 50, from: null });
+  fire(x, y, delay, miss = false) {                      // a miss never sticks, it just drops
+    Object.assign(this, { active: true, miss, x, y, t: -delay, stay: miss ? 0.03 : 0.5 + Math.random() * 0.9, bend: (Math.random() - 0.5) * 50, from: null });
     this.rays = this.burst.map((_, i) => [i / 6 * Math.PI * 2 + Math.random() * 0.7, 7 + Math.random() * 9]);
   }
   update(dt, hand) {
@@ -112,7 +112,7 @@ export class ThrownLine {
     const loose = Math.max(0, t - fly - this.stay), fade = Math.max(0, 1 - loose / 0.7);
     if (!loose || !this.from) this.from = { x: hand.x, y: hand.y };       // held until it is let go
     if (!fade) { this.hide(); return; }
-    const a = this.from, ay = a.y - loose * loose * 420, dx = x - a.x, dy = y - ay, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+    const a = this.from, ay = a.y - loose * loose * 420, dx = x - a.x, dy = y - (this.miss ? loose * loose * 700 : 0) - ay, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
     this.line.mesh.visible = true;
     this.line.draw(u => {
       const d = u * g, off = this.bend * Math.sin(Math.PI * u) * (1 - g * 0.8) + (1 - g) * 11 * Math.sin(u * 24 + t * 30) * u, sag = Math.sin(Math.PI * d) * (4 + loose * 90);
@@ -120,8 +120,8 @@ export class ThrownLine {
     });
     this.burst.forEach((r, i) => {
       const open = Math.min(1, Math.max(0, (t - fly) / 0.12)), [ang, l] = this.rays[i];
-      r.mesh.visible = open > 0;
-      if (open) r.draw(u => [x + Math.cos(ang + u * 0.3) * l * u * open, y + Math.sin(ang + u * 0.3) * l * u * open]);
+      r.mesh.visible = open > 0 && !this.miss;
+      if (r.mesh.visible) r.draw(u => [x + Math.cos(ang + u * 0.3) * l * u * open, y + Math.sin(ang + u * 0.3) * l * u * open]);
     });
     for (const r of [this.line, ...this.burst]) { r.m.uniforms.uFade.value = fade; r.m.uniforms.uTime.value = t; }
   }

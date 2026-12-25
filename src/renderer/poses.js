@@ -6,7 +6,22 @@ const silkLegs = {
 };
 // Both knees tucked over the side edge of the screen, shins out of sight behind it
 const sideLegs = { legL: [0.1, -1, -0.2], shinL: [0.04, -0.12, -1], footL: [0, 0.5, -0.85], legR: [-0.1, -1, -0.14], shinR: [-0.04, -0.12, -1], footR: [0, 0.5, -0.85] };
+const flat = { footL: [0.1, -0.45, 0.9], footR: [-0.1, -0.45, 0.9] };
+const standLegs = { legL: [0.13, -1, 0.05], shinL: [0.04, -1, -0.06], legR: [-0.13, -1, 0.02], shinR: [-0.04, -1, -0.04], ...flat };
 export const POSES = {
+  stand: { ...standLegs, armL: [0.34, -0.94, 0], foreL: [0.05, -0.95, 0.3], handL: [0, -1, 0.2], armR: [-0.34, -0.94, 0], foreR: [-0.05, -0.95, 0.3], handR: [0, -1, 0.2], torso: [0, 0, 0], head: [0, 0, 0] },
+  walk: { ...standLegs, armL: [0.24, -0.97, 0], foreL: [0.02, -0.85, 0.5], handL: [0, -0.8, 0.5], armR: [-0.24, -0.97, 0], foreR: [-0.02, -0.85, 0.5], handR: [0, -0.8, 0.5], torso: [0.08, 0, 0], head: [-0.04, 0, 0] },
+  // Right arm up, ready to shoot a line at the top of the screen
+  aim: { ...standLegs, armR: [-0.12, 1, 0.12], foreR: [0.08, 1, 0.05], handR: [0, 1, 0], armL: [0.5, -0.82, -0.15], foreL: [0.3, -0.85, 0.35], handL: [0.1, -1, 0.2], torso: [-0.1, 0, 0], head: [-0.35, 0, 0] },
+  // Heavy landing: one knee and one hand down
+  land: { legL: [0.28, -0.12, 0.95], shinL: [0.06, -1, -0.08], footL: [0.1, -0.45, 0.9], legR: [-0.28, -0.95, 0.02], shinR: [-0.08, -0.12, -1], footR: [0, -0.75, -0.6],
+    armR: [-0.2, -0.95, 0.3], foreR: [0.04, -1, 0.12], handR: [0, -1, 0.2], armL: [0.75, 0.1, -0.65], foreL: [0.45, 0.35, -0.8], handL: [0.4, 0.3, -0.8], torso: [1.05, 0, 0], head: [-0.6, 0, 0] },
+  // Falling with nothing to hold
+  flail: { armL: [0.75, 0.65, 0.1], foreL: [0.4, 0.9, 0.2], handL: [0.2, 1, 0], armR: [-0.75, 0.65, 0.1], foreR: [-0.4, 0.9, 0.2], handR: [-0.2, 1, 0],
+    legL: [0.3, -0.7, 0.6], shinL: [0.1, -0.85, -0.5], footL: [0, -0.8, 0.5], legR: [-0.3, -0.9, 0.15], shinR: [-0.1, -0.75, -0.65], footR: [0, -0.8, 0.3], torso: [-0.1, 0, 0], head: [-0.1, 0, 0] },
+  // Riding the strand upward, body long and straight
+  rise: { armR: [-0.14, 0.98, 0.08], foreR: [0.1, 0.99, 0.05], handR: [0, 1, 0], armL: [0.28, -0.95, 0.1], foreL: [0.05, -0.98, 0.15], handL: [0, -1, 0.1],
+    legL: [0.12, -0.8, 0.6], shinL: [0.03, -0.8, -0.6], footL: [0, -1, 0.1], legR: [-0.06, -1, 0], shinR: [0, -1, -0.08], footR: [0, -1, 0.15], torso: [-0.06, 0, 0], head: [-0.25, 0, 0] },
   side: { ...sideLegs, armL: [0.42, 0.85, 0.3], foreL: [0.05, 0.92, 0.4], handL: [0, 1, 0.2], armR: [-0.42, 0.88, 0.1], foreR: [-0.08, 0.95, 0.3], handR: [0, 1, 0.2], torso: [-0.12, 0, 0], head: [-0.12, 0, 0] },
   sideFolded: { ...sideLegs, armL: [0.5, -0.75, 0.42], foreL: [-0.88, 0.18, 0.42], handL: [-0.9, 0.3, 0.1], armR: [-0.5, -0.72, 0.42], foreR: [0.86, 0.02, 0.52], handR: [0.9, 0.25, 0.15], torso: [0.08, 0, 0], head: [0.1, 0, 0] },
   // Hooked over the top of the monitor by both knees

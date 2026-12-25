@@ -24,9 +24,9 @@ export class Hero {
     for (const k of [...LIMBS, 'torso', 'head']) { this.cur[k] = new THREE.Vector3(...POSES.folded[k]); this.vel[k] = new THREE.Vector3(); }
     this.yaw = 0; this.yawVel = 0; this.yawTarget = 0;
     this.roll = 1; this.rollTarget = 1;   // half turns: 1 = upside down, 0 = upright
-    this.grip = 'foot'; this.weight = { foot: 1, hand: 0, knees: 0, seat: 0, wall: 0 };   // which part touches the strand or surface
+    this.grip = 'foot'; this.weight = { foot: 1, hand: 0, knees: 0, seat: 0, wall: 0, floor: 0 };   // which part touches the strand or surface
     this.spin = 0; this.spinTarget = 0;   // mid-air somersault, turned about the body's centre
-    this.climb = 0; this.headTurn = 0; this.tempo = 1;
+    this.climb = 0; this.stride = 0; this.headTurn = 0; this.tempo = 1;
     this.gesture = null; this.gestureTime = 0;   // arm movement layered over the pose
     this.reach = null;                           // screen point the left arm is throwing a line at
     this.palm = new THREE.Vector3();
@@ -71,6 +71,16 @@ export class Hero {
         if (k.startsWith('arm')) v1.y += w * 0.35;
         if (k.startsWith('leg')) v1.y -= w * 0.28;
       }
+      if (this.pose === 'walk') {
+        const w = Math.sin(this.stride + (k.endsWith('L') ? 0 : Math.PI)), lift = Math.max(0, Math.cos(this.stride + (k.endsWith('L') ? 0 : Math.PI)));
+        if (k.startsWith('leg')) v1.z += w * 0.42 + lift * 0.12;
+        if (k.startsWith('shin')) v1.z -= lift * 0.6 - w * 0.12;
+        if (k.startsWith('arm') && !(gest && gest[k])) v1.z -= w * 0.4;
+      }
+      if (this.pose === 'flail' && !(this.reach && k.endsWith('L')) && k !== 'torso' && k !== 'head') {
+        const p = t * 13 + (k.endsWith('L') ? 0 : 2.2) + (k.startsWith('fore') ? 0.8 : 0);
+        v1.y += Math.sin(p) * 0.35; v1.z += Math.cos(p) * 0.35;
+      }
       if (k === 'head') v1.y += this.headTurn;
       const stiff = k.startsWith('arm') || k.startsWith('leg') ? 95 : 70;
       this.vel[k].addScaledVector(v1.sub(c[k]), stiff * dt).multiplyScalar(Math.exp(-13 * dt));
@@ -104,11 +114,7 @@ export class Hero {
     // Place the body so the gripping hand or wrapped ankle sits exactly on the end of the strand.
     g.updateMatrixWorld(true);
     v1.set(0, 0, 0); let total = 0;
-    const touch = (bone, x0, y0, z0, w) => { if (w > 0) { v1.addScaledVector(b[bone].localToWorld(v2.set(x0, y0, z0)), w); total += w; } };
-    const w = this.weight;
-    touch('handR', -0.045, -0.045, 0.012, w.hand); touch('footR', 0, 0.03, 0, w.foot); touch('hips', 0, -0.095, -0.03, w.seat);
-    touch('shinL', 0, 0, 0, w.knees / 2); touch('shinR', 0, 0, 0, w.knees / 2);
-    for (const n of ['handL', 'handR', 'footL', 'footR']) touch(n, 0, -0.03, 0.03, w.wall / 4);
+    for (const k in this.weight) if (this.weight[k] > 0) { v1.addScaledVector(this.contact(k), this.weight[k]); total += this.weight[k]; }
     v1.divideScalar(total || 1);
     g.position.set(x - v1.x, y - v1.y, -v1.z);
     g.updateMatrixWorld(true);
@@ -120,6 +126,28 @@ export class Hero {
     b.shinL.localToWorld(this.feet.set(0, -0.2, 0));
     b.handL.localToWorld(this.palm.set(0.045, -0.045, 0.012));
     b.spine.getWorldPosition(this.centre);
+  }
+  // Where a given body part currently is, in world space
+  contact(kind) {
+    const b = this.bones, out = v3.set(0, 0, 0), add = (bone, x, y, z, w) => out.addScaledVector(b[bone].localToWorld(v2.set(x, y, z)), w);
+    if (kind === 'hand') add('handR', -0.045, -0.045, 0.012, 1);
+    else if (kind === 'foot') add('footR', 0, 0.03, 0, 1);
+    else if (kind === 'seat') add('hips', 0, -0.095, -0.03, 1);
+    else if (kind === 'knees') { add('shinL', 0, 0, 0, 0.5); add('shinR', 0, 0, 0, 0.5); }
+    else if (kind === 'wall') for (const n of ['handL', 'handR', 'footL', 'footR']) add(n, 0, -0.03, 0.03, 0.25);
+    else {                                   // floor: whichever foot or knee is lowest
+      let low = Infinity;
+      for (const [n, x, y, z, r] of [['footL', 0.002, -0.03, -0.02, 0.037], ['footR', 0.002, -0.03, -0.02, 0.037], ['footL', 0.015, -0.062, 0.14, 0.028], ['footR', -0.015, -0.062, 0.14, 0.028], ['shinL', 0, 0, 0, 0.055], ['shinR', 0, 0, 0, 0.055]])
+        low = Math.min(low, b[n].localToWorld(v2.set(x, y, z)).y - r * this.scale);
+      add('hips', 0, 0, 0, 1); out.y = low;
+    }
+    return out;
+  }
+  // Switch grip instantly without the body jumping; returns the new contact point
+  regrip(kind) {
+    const p = this.contact(kind).clone(); this.grip = kind;
+    for (const k in this.weight) this.weight[k] = k === kind ? 1 : 0;
+    return p;
   }
   aim(name, parent, world) {
     const w = new THREE.Quaternion().setFromUnitVectors(REST_DIR[name], v3.copy(this.cur[name]).normalize());

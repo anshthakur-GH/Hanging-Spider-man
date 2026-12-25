@@ -53,17 +53,16 @@ for (const [s, k] of [['L', 1], ['R', -1]]) {
   add('foot' + s, p(0.195, 0.068, -0.038), p(0.197, 0.07, -0.01), 0.037, 0.036, 0.02);
   add('foot' + s, p(0.197, 0.058, 0.0), p(0.21, 0.038, 0.128), 0.038, 0.027, 0.02);
 }
-// Head: sleek, aerodynamic Spider-Man masked head with smooth cranium, jawline, and subtle chin/nose bridge.
+// Head: sleek, aerodynamic Spider-Man masked head with smooth cranium, full cheeks/face, and heroic jawline.
 const HEAD = BONES.indexOf('head');
 const skull = [
-  { a: [0, 1.692, -0.016], b: [0, 1.718, -0.012], ra: 0.095, rb: 0.088, sz: 1.07 }, // cranium
-  { a: [0, 1.662, 0.012], b: [0, 1.702, 0.004], ra: 0.078, rb: 0.088, sz: 1.0 },     // brow / temples
-  { a: [0, 1.676, -0.044], b: [0, 1.708, -0.036], ra: 0.078, rb: 0.080, sz: 1.0 },  // back of skull
-  { a: [0, 1.586, 0.054], b: [0, 1.652, 0.018], ra: 0.038, rb: 0.072, sz: 0.96 },   // jaw tapering to chin
-  { a: [-0.032, 1.632, 0.016], b: [-0.016, 1.592, 0.044], ra: 0.044, rb: 0.032, sz: 0.95 }, // right jawline
-  { a: [0.032, 1.632, 0.016], b: [0.016, 1.592, 0.044], ra: 0.044, rb: 0.032, sz: 0.95 },   // left jawline
-  { a: [0, 1.652, 0.086], b: [0, 1.682, 0.076], ra: 0.015, rb: 0.014, sz: 1.15 },   // subtle masked nose bridge
-  { a: [0, 1.522, -0.01], b: [0, 1.608, -0.014], ra: 0.056, rb: 0.062, sz: 0.98 }   // neck column
+  { a: [0, 1.694, -0.014], b: [0, 1.720, -0.010], ra: 0.095, rb: 0.088, sz: 1.07 }, // cranium
+  { a: [0, 1.656, 0.016], b: [0, 1.700, 0.008], ra: 0.081, rb: 0.089, sz: 1.02 },   // brow / temples / upper face
+  { a: [0, 1.676, -0.042], b: [0, 1.708, -0.036], ra: 0.078, rb: 0.080, sz: 1.0 },  // back of skull
+  { a: [0, 1.592, 0.048], b: [0, 1.648, 0.022], ra: 0.048, rb: 0.074, sz: 1.0 },    // full smooth jaw & mouth contour
+  { a: [-0.032, 1.630, 0.024], b: [-0.016, 1.596, 0.046], ra: 0.046, rb: 0.036, sz: 1.0 }, // right cheek/jaw
+  { a: [0.032, 1.630, 0.024], b: [0.016, 1.596, 0.046], ra: 0.046, rb: 0.036, sz: 1.0 },   // left cheek/jaw
+  { a: [0, 1.522, -0.01], b: [0, 1.610, -0.012], ra: 0.056, rb: 0.062, sz: 0.98 }   // neck column
 ];
 
 function cone(q, x, y, z) {
@@ -79,7 +78,7 @@ function cone(q, x, y, z) {
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
 function headDist(x, y, z) {
   let d = 9;
-  for (const q of skull) d = smin(d, cone(q, x, y, z), 0.032);
+  for (const q of skull) d = smin(d, cone(q, x, y, z), 0.042);
   return d;
 }
 function dist(x, y, z) {

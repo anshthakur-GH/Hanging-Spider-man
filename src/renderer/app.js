@@ -48,7 +48,7 @@ const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMat
 }));
 shadow.renderOrder = -1; scene.add(shadow);
 
-const state = { size: 98, activity: 'normal', paused: false };
+const state = { size: 98, activity: 'normal', paused: false, inset: 0 };
 const PACE = { calm: 2, normal: 1, restless: 0.45 };
 const G = 1900;
 const body = { x: 0, y: 0, vx: 0, vy: 0 };           // grip point; y is up, 0 is the top of the screen
@@ -76,9 +76,9 @@ function gesture() {
   if (mode === 'hang') hero.yawTarget = nearest(rnd(-0.35, 0.35));     // face the viewer
   hero.gesticulate(lastGesture, rnd(1.7, 2.8));
 }
-function throwLine(x, y, delay = 0.22) {
+function throwLine(x, y, delay = 0.22, miss = false) {
   const l = lines.find(q => !q.active); if (!l) return;
-  hero.gesture = null; hero.throwAt(x, y, delay + 0.7); l.fire(x, y, delay); thrown++;
+  hero.gesture = null; hero.throwAt(x, y, delay + 0.7); l.fire(x, y, delay, miss); thrown++;
 }
 function throwAnywhere(ahead) {
   const r = Math.random(); let x, y;
@@ -93,7 +93,7 @@ function gestureStep(dt) {
   gestureWait -= dt;
   if (gestureWait > 0 || drag) return;
   if (mode === 'travel') { if (attached && Math.random() < 0.6) throwAnywhere(true); gestureWait = rnd(0.7, 2); }
-  else if (mode === 'hang' || mode === 'rest') {
+  else if (mode === 'hang' || mode === 'rest' || (mode === 'floor' && phase === 'idle')) {
     if (mode === 'rest' && perch.kind === 'wall') { gestureWait = 1; return; }    // both hands are busy climbing
     if (Math.random() < 0.62) gesture(); else throwAnywhere(false);
     gestureWait = every(2.2, 5);
@@ -118,7 +118,7 @@ function attach(x) {
 let flipping = false;
 function fly(up) {
   letGo(); airTime = 0; hero.hold('hand', 0, 'fly');
-  flipping = body.y < -170 && Math.random() < 0.45;
+  flipping = !missNext && body.y < -170 && Math.random() < 0.45;
   body.vy = Math.max(body.vy, flipping ? 640 : up);
   if (flipping) hero.somersault(-dir);
 }
@@ -133,11 +133,51 @@ function travelTo(x, then = null) {
   } else { mode = 'ready'; wait = rnd(0.75, 1.1); hero.hold('hand', 0, 'swing'); throwLine(Math.min(W - 30, Math.max(30, body.x + dir * W * rnd(0.1, 0.16))), -3, 0.3); }
 }
 function startSwing() {
+  if (mode === 'floor') { stay = 0; if (phase !== 'aim') wait = 0; return; }
   if (drag || (mode !== 'hang' && mode !== 'rest')) return;
+  missNext = Math.random() < 0.2; dive = 0;
   let x;
   if (Math.random() < 0.5) x = body.x > W / 2 ? W * rnd(0.1, 0.32) : W * rnd(0.68, 0.9);     // right across
   else do x = W * rnd(0.1, 0.9); while (Math.abs(x - body.x) < W * 0.2);                     // or anywhere
   travelTo(x);
+}
+
+// ---- the bottom of the screen ----
+let phase = '', stay = 0, walk = 0, missNext = false, dive = 0, riseSpeed = 420, falls = 0;
+const floorY = () => -(H - state.inset) + 1;             // top of the taskbar, or the very bottom
+function lose() {                                        // the line falls short of the edge, and down they go
+  throwLine(Math.min(W - 40, Math.max(40, body.x + dir * rnd(110, 230))), Math.min(-55, body.y + rnd(20, 90)), 0.05, true);
+  Object.assign(body, (({ x, y }) => ({ x, y }))(hero.regrip('floor')));
+  mode = 'fall'; missNext = false; plan = null; falls++;
+  hero.hold('floor', 0, 'flail'); hero.yawTarget = nearest(dir * 0.5);
+  if (body.y - floorY() > 420 && Math.random() < 0.5) hero.somersault(-dir);
+}
+function fallNow() {
+  if (drag) return;
+  if (mode === 'hang' || mode === 'rest') { startSwing(); missNext = true; }
+}
+function plunge() {                                      // slide down the strand, look around, zip back up
+  dive = 1; want = -floorY() - state.size * 1.25 - rnd(0, H * 0.3); hero.setPose(Math.random() < 0.5 ? 'relaxed' : 'folded');
+  hero.yawTarget = nearest(Math.random() < 0.6 ? 0 : Math.PI); wait = Math.max(0, want - len) / 430 + rnd(1.2, 3);
+}
+function floorStep(dt) {
+  stay -= dt; body.y = floorY();
+  if (phase === 'walk') {
+    const s = Math.min(Math.abs(walk), 46 * dt); body.x += dir * s; walk -= dir * s; hero.stride += s * 7.4 / hero.scale;
+    if (Math.abs(walk) < 0.5) wait = 0;
+  }
+  if (wait > 0) return;
+  if (phase === 'land') { phase = 'idle'; hero.setPose('stand'); hero.yawTarget = nearest(0); hero.gesticulate('shrug', 1.9); wait = 2.3; gestureWait = 3; return; }
+  if (phase === 'aim') {
+    Object.assign(body, (({ x, y }) => ({ x, y }))(hero.regrip('hand')));
+    attach(body.x + rnd(-120, 120)); want = rest() * rnd(0.8, 1.4); mode = 'rise'; phase = ''; riseSpeed = rnd(300, 520);
+    hero.hold('hand', 0, 'rise'); hero.yawTarget = nearest(Math.random() < 0.5 ? 0.3 : Math.PI - 0.4); return;
+  }
+  if (stay < 0 || queued) { phase = 'aim'; hero.gesture = null; hero.setPose('aim'); hero.yawTarget = nearest(0.25); wait = 0.75; return; }
+  if (phase !== 'walk' && Math.random() < 0.7) {
+    const x = Math.min(W - 60, Math.max(60, body.x + (Math.random() < 0.5 ? -1 : 1) * rnd(70, 260)));
+    walk = x - body.x; dir = walk > 0 ? 1 : -1; phase = 'walk'; hero.gesture = null; hero.setPose('walk'); hero.yawTarget = nearest(dir * 1.2); wait = 99;
+  } else { phase = 'idle'; hero.setPose('stand'); hero.yawTarget = nearest(rnd(-0.3, 0.3)); gestureWait = Math.min(gestureWait, 0.4); wait = rnd(1.6, 3); }
 }
 
 // ---- resting on the monitor's edges or on a window ----
@@ -151,8 +191,8 @@ function restOn(kind) {
   if (kind.startsWith('side')) { edge = kind === 'sideL' ? -1 : kind === 'sideR' ? 1 : -lastSide; lastSide = edge; kind = 'side'; }
   if (kind === 'window' && !sittable()) kind = 'knees';
   let x, y;
-  if (kind === 'side') { const m = state.size * 0.035; x = edge > 0 ? W - m : m; y = -H * rnd(0.12, 0.45); }
-  else if (kind === 'wall') { x = body.x > W / 2 ? W - state.size * 0.09 : state.size * 0.09; y = -H * rnd(0.2, 0.42); }
+  if (kind === 'side') { const m = state.size * 0.035; x = edge > 0 ? W - m : m; y = -H * rnd(0.12, 0.7); }
+  else if (kind === 'wall') { x = body.x > W / 2 ? W - state.size * 0.09 : state.size * 0.09; y = -H * rnd(0.2, 0.65); }
   else if (kind === 'knees') { x = Math.min(W - 90, Math.max(90, body.x + rnd(-220, 220))); y = -4; }
   else { const a = Math.max(win.x, 0) + 70, b = Math.min(win.x + win.w, W) - 70; x = Math.min(b, Math.max(a, body.x)); y = -win.y; }
   const spot = { kind, x, y, id: win && win.id, dx: win ? x - win.x : 0 };
@@ -185,7 +225,7 @@ function restStep(dt) {
       crawl -= s; body.y += s; hero.climb += Math.abs(s) * 0.11;
       if (Math.abs(crawl) < 0.5) { crawl = 0; hero.headTurn = -Math.sign(body.x - W / 2) * 0.9; }   // glance back at the viewer
     } else if (Math.random() < dt / 1.6) {
-      const y = -rnd(H * 0.1, H * 0.6); crawl = Math.max(-190, Math.min(190, y - body.y)); hero.headTurn = 0;
+      const y = -rnd(H * 0.1, H * 0.82); crawl = Math.max(-190, Math.min(190, y - body.y)); hero.headTurn = 0;
     }
   }
   if (perch.kind === 'side' && Math.random() < dt / 4) {
@@ -198,6 +238,7 @@ function restStep(dt) {
 const turn = () => { hero.yawTarget += Math.PI * (Math.random() < 0.5 ? -1 : 1); if (mode === 'hang') hero.setPose(Math.random() < 0.5 ? 'folded' : 'relaxed'); };
 // One or two gestures at most, then off again
 function idle() {
+  if (dive) { dive = 0; want = rest() * rnd(0.7, 1.4); wait = Math.max(0, len - want) / 430 + 0.6; return; }
   if (queued) { restOn(queued); return; }
   const r = Math.random();
   if (moves >= 2 || r < 0.5) {
@@ -206,6 +247,7 @@ function idle() {
     return;
   }
   moves++;
+  if (Math.random() < 0.3) { plunge(); return; }
   if (r < 0.64) turn();
   else if (r < 0.74) { hero.yawTarget = nearest(0); hero.setPose('wave'); }
   else if (r < 0.83) hero.setPose('stretch');
@@ -227,6 +269,17 @@ function step(dt) {
     return;
   }
   if (mode === 'rest') { restStep(dt); return; }
+  if (mode === 'floor') { floorStep(dt); return; }
+  if (mode === 'fall') {
+    body.vy -= G * dt; body.vx *= Math.exp(-1.2 * dt);
+    body.x = Math.min(W - 60, Math.max(60, body.x + body.vx * dt)); body.y += body.vy * dt;
+    if (body.y <= floorY()) {
+      body.y = floorY(); body.vx = body.vy = 0; mode = 'floor'; phase = 'land'; wait = 1.25; stay = every(7, 11);
+      hero.hold('floor', 0, 'land'); hero.yawTarget = nearest(dir * 0.8);
+    }
+    return;
+  }
+  if (mode === 'rise' && len - want < 25) { mode = 'settle'; wait = 0.7; }
   if (mode === 'hang' && !drag && wait < 0) { idle(); if (mode === 'leap' || mode === 'rest') return; }
   if (mode === 'ready' && wait < 0) { mode = 'travel'; body.vx = dir * 400; fly(260); }
   if (mode === 'settle' && wait < 0) {
@@ -240,7 +293,8 @@ function step(dt) {
   } else {
     body.vy -= G * dt;
     if (attached) {
-      len += (want - len) * (1 - Math.exp(-(mode === 'travel' ? 1.8 : 2.6) * dt));
+      const cap = (mode === 'rise' ? riseSpeed : mode === 'hang' ? 430 : 1e5) * dt;
+      len += Math.min(cap, Math.max(-cap, (want - len) * (1 - Math.exp(-(mode === 'travel' ? 1.8 : 2.6) * dt))));
       const dx = body.x - anchor.x, dy = body.y - anchor.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
       if (d > len) {                                    // strand only pulls, never pushes
         const vr = body.vx * nx + body.vy * ny, pull = (d - len) * 420 + Math.max(vr, -200) * 24;
@@ -259,6 +313,7 @@ function step(dt) {
       airTime += dt;
       if (flipping ? airTime > 0.6 : airTime > 0.2 && (body.vy < 60 || airTime > 0.5)) {
         flipping = false;
+        if (missNext) { lose(); return; }
         attach(dir * (goal - body.x) < W * 0.18 ? goal : body.x + dir * W * rnd(0.085, 0.15));
         hero.setPose('swing');
       }
@@ -276,13 +331,13 @@ function step(dt) {
 function frame(dt) {
   time += dt;
   const n = Math.ceil(dt / 0.004);
-  const pace = drag ? 1 : mode === 'travel' || mode === 'settle' ? tripTempo : 1;
+  const pace = drag ? 1 : mode === 'travel' || mode === 'settle' ? tripTempo : mode === 'fall' ? 0.7 : 1;
   tempo += (pace - tempo) * (1 - Math.exp(-6 * dt)); hero.tempo = tempo;
   for (let i = 0; i < n; i++) step(dt / n * tempo);
   gestureStep(dt);
   hero.scale = state.size / 1.8;
   const speed = Math.hypot(body.vx, body.vy);
-  const angle = attached ? Math.atan2(body.x - anchor.x, anchor.y - body.y) : mode === 'rest' ? (perch.kind === 'knees' ? Math.sin(time * 1.7) * 0.09 : perch.kind === 'side' ? (body.x > W / 2 ? -1 : 1) * (0.07 + Math.sin(time * 1.5) * 0.05) : 0) : mode === 'leap' ? 0 : -dir * 0.25;
+  const angle = attached ? Math.atan2(body.x - anchor.x, anchor.y - body.y) : mode === 'rest' ? (perch.kind === 'knees' ? Math.sin(time * 1.7) * 0.09 : perch.kind === 'side' ? (body.x > W / 2 ? -1 : 1) * (0.07 + Math.sin(time * 1.5) * 0.05) : 0) : mode === 'leap' || mode === 'floor' ? 0 : mode === 'fall' ? Math.sin(time * 5) * 0.16 : -dir * 0.25;
   hero.update(dt, body.x, body.y, angle, Math.min(1, speed / 300));
   for (const l of lines) l.update(dt, hero.palm);
   const slack = attached ? Math.max(0, len - Math.hypot(body.x - anchor.x, body.y)) * 0.5 : 0;
@@ -322,7 +377,7 @@ addEventListener('mousemove', e => {
 addEventListener('mousedown', e => {
   if (e.button !== 0 || !hero.hit(e.clientX, -e.clientY)) return;
   if (!attached) attach(body.x);
-  perch = plan = leap = null; crawl = 0; hero.headTurn = 0; moves = 0; queued = null; hero.gesture = hero.reach = null; gestureWait = 3;
+  perch = plan = leap = null; crawl = 0; hero.headTurn = 0; moves = 0; queued = null; phase = ''; missNext = false; dive = 0; hero.gesture = hero.reach = null; gestureWait = 3;
   drag = { x: e.clientX, y: -e.clientY, ox: e.clientX - body.x, oy: -e.clientY - body.y };
   mode = 'hang'; hero.hold('foot', 1, 'stretch'); wait = 4;
 });
@@ -337,7 +392,7 @@ addEventListener('mouseup', endDrag);
 addEventListener('blur', endDrag);
 
 window.desktop?.onState(s => Object.assign(state, s));
-window.desktop?.onAction(a => a === 'swing' ? startSwing() : a === 'turn' ? turn() : a === 'gesture' ? gesture() : a === 'throw' ? throwAnywhere(false) : restOn(a));
+window.desktop?.onAction(a => a === 'swing' ? startSwing() : a === 'turn' ? turn() : a === 'gesture' ? gesture() : a === 'throw' ? throwAnywhere(false) : a === 'fall' ? fallNow() : a === 'dive' ? (mode === 'hang' && plunge()) : restOn(a));
 window.desktop?.onWindow(w => { win = w; });
 
 let last = performance.now(), manual = false, calm = false, frames = 0;
@@ -354,8 +409,8 @@ requestAnimationFrame(loop);
 // Used by scripts/shots.js to check looks and motion frame by frame
 window.__test = {
   manual(v) { manual = v; }, portrait(v) { strand.visible = !v; shadow.scale.setScalar(1); shadow.material.visible = !v; }, state, hero, body, anchor, startSwing, restOn, turn, get len() { return attached ? Math.hypot(body.x - anchor.x, body.y) : 0; }, get perch() { return perch && perch.kind; },
-  window(w) { win = w; }, throwLine, get counts() { return { thrown, gestured }; }, stance(grip, roll, pose, yaw) { hero.hold(grip, roll, pose); hero.yaw = hero.yawTarget = yaw; hero.yawVel = 0; hero.snap(); }, get mode() { return mode; }, get frames() { return frames; },
+  window(w) { win = w; }, throwLine, fallNow, plunge, get phase() { return phase; }, get counts() { return { thrown, gestured, falls }; }, stance(grip, roll, pose, yaw) { hero.hold(grip, roll, pose); hero.yaw = hero.yawTarget = yaw; hero.yawVel = 0; hero.snap(); }, get mode() { return mode; }, get frames() { return frames; },
   get attached() { return attached; }, triangles: hero.mesh.geometry.index.count / 3,
   run(sec, freeze, skipDraw) { for (let t = 0; t < sec; t += 1 / 60) { if (freeze) wait = gestureWait = 99; frame(1 / 60); } if (!skipDraw) draw(); },
-  place(x, y) { mode = 'hang'; attached = strand.visible = true; perch = plan = leap = null; crawl = 0; hero.headTurn = 0; anchor.x = body.x = x; body.y = -y; len = want = y; body.vx = body.vy = 0; }
+  place(x, y) { mode = 'hang'; phase = ''; missNext = false; dive = 0; queued = null; attached = strand.visible = true; perch = plan = leap = null; crawl = 0; hero.headTurn = 0; anchor.x = body.x = x; body.y = -y; len = want = y; body.vx = body.vy = 0; }
 };

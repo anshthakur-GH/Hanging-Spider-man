@@ -22,7 +22,8 @@ function saveSettings() {
   try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch (e) { console.error('Could not save settings:', e.message); }
 }
 function pushState() {
-  if (win && !win.isDestroyed()) win.webContents.send('state', { size: settings.size, activity: settings.activity, paused });
+  const d = screen.getPrimaryDisplay(), inset = d.bounds.y + d.bounds.height - d.workArea.y - d.workArea.height;   // taskbar height
+  if (win && !win.isDestroyed()) win.webContents.send('state', { size: settings.size, activity: settings.activity, paused, inset });
 }
 function applyVisibility() {
   if (!win || win.isDestroyed()) return;
@@ -34,6 +35,7 @@ function fitToDisplay() {
   const b = screen.getPrimaryDisplay().bounds;
   // One pixel short, so Windows does not mistake the overlay for a fullscreen app.
   win.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height - 1 });
+  pushState();
 }
 
 function createWindow() {
@@ -64,6 +66,8 @@ function buildMenu() {
     { label: 'Rest now', submenu: [['Hang by the legs, left side', 'sideL'], ['Hang by the legs, right side', 'sideR'], ['Climb the side of the screen', 'wall'], ['From the top of the screen', 'knees'], ['On the window in front', 'window']].map(([label, a]) => ({ label, click: () => win.webContents.send('action', a) })) },
     { label: 'Make a gesture', click: () => win.webContents.send('action', 'gesture') },
     { label: 'Throw a silk line', click: () => win.webContents.send('action', 'throw') },
+    { label: 'Miss a shot and fall', click: () => win.webContents.send('action', 'fall') },
+    { label: 'Drop down the strand', click: () => win.webContents.send('action', 'dive') },
     { label: 'Turn around now', click: () => win.webContents.send('action', 'turn') },
     { type: 'separator' },
     { label: 'Size', submenu: [radio('Tiny', 'size', 75), radio('Small', 'size', 98), radio('Medium', 'size', 130)] },
