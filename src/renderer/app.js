@@ -1,0 +1,224 @@
+import * as THREE from './three.js';
+import { Hero } from './hero.js';
+import { Strand, Tails } from './strand.js';
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
+renderer.setClearColor(0, 0);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.autoClear = false;
+const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(0, 1, 0, -1, 0.1, 4000);
+cam.position.z = 2000;
+let W = 0, H = 0;
+function resize() {
+  W = innerWidth; H = innerHeight;
+  renderer.setPixelRatio(devicePixelRatio); renderer.setSize(W, H, false);
+  cam.right = W; cam.bottom = -H; cam.updateProjectionMatrix();
+}
+resize(); addEventListener('resize', resize);
+
+// Studio lighting: a small generated environment plus a key and two rim lights
+const studio = new THREE.Scene();
+studio.background = new THREE.Color(0x26313a);
+for (const [x, y, z, c, i, s] of [[0, 9, 4, 0xffffff, 7, 7], [-9, 2, 3, 0x9fd8ff, 4, 5], [8, 0, -5, 0xffc890, 5, 5]]) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide }));
+  m.position.set(x, y, z); m.lookAt(0, 0, 0); studio.add(m);
+}
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(studio, 0.04).texture;
+scene.environmentIntensity = 0.9;
+for (const [c, i, x, y, z] of [[0xfff3e2, 2.9, -0.7, 1, 1.4], [0x7fdcff, 2.4, 1, 0.5, -0.8], [0xffb070, 1.6, -1, -0.4, -0.6]]) {
+  const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); scene.add(l);
+}
+
+const hero = new Hero();
+scene.add(hero.group);
+const strand = new Strand(scene), oldStrand = new Strand(scene), tails = new Tails(scene);
+oldStrand.visible = false;
+
+// Soft shadow: the silhouette is drawn small, blurred, and placed behind the hero
+const SH = 128, shadowRT = new THREE.WebGLRenderTarget(SH, SH), shadowCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 4000);
+const flat = new THREE.MeshBasicMaterial({ color: 0 });
+const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, depthTest: false, uniforms: { t: { value: shadowRT.texture } },
+  vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `varying vec2 u;uniform sampler2D t;void main(){float a=0.;
+    for(int i=0;i<24;i++){float f=float(i),r=sqrt((f+.5)/24.)*.035;a+=texture2D(t,u+r*vec2(cos(f*2.4),sin(f*2.4))).a;}
+    gl_FragColor=vec4(0.,0.,0.,a/24.*.24);}`
+}));
+shadow.renderOrder = -1; scene.add(shadow);
+
+const state = { size: 130, activity: 'normal', paused: false };
+const PACE = { calm: 2, normal: 1, restless: 0.45 };
+const G = 1900;
+const body = { x: 0, y: 0, vx: 0, vy: 0 };           // grip point; y is up, 0 is the top of the screen
+const anchor = { x: 0, y: 0 }, oldAnchor = { x: 0, y: 0 }, oldGrip = { x: 0, y: 0 };
+let len = 0, want = 0, attached = true, mode = 'drop', time = 0, wait = 0, dir = 1, goal = 0, side = 1, drag = null, airTime = 0;
+const rest = () => Math.min(H * 0.3, 300);
+
+function begin() {
+  side = 1; anchor.x = body.x = W * 0.84; body.y = 20; len = 5; want = rest(); mode = 'hang'; wait = 5;
+  strand.pluck(120);
+}
+begin();
+const every = (a, b) => (a + Math.random() * (b - a)) * PACE[state.activity];
+
+function release() {
+  Object.assign(oldAnchor, anchor); Object.assign(oldGrip, body);
+  oldStrand.visible = true; oldStrand.fade = 1; oldStrand.grow = 1; oldStrand.modes = [...strand.modes]; oldStrand.modeVel = [180, -200, 90];
+  attached = false; strand.visible = false; airTime = 0; hero.setPose('fly');
+}
+function attach(x) {
+  anchor.x = Math.min(W - 40, Math.max(40, x)); anchor.y = 0;
+  len = Math.hypot(anchor.x - body.x, body.y); want = Math.max(rest() * 0.9, Math.min(len, H * 0.52));
+  attached = true; strand.visible = true; strand.shoot(); hero.setPose('swing');
+}
+function startSwing() {
+  if (mode !== 'hang' || drag) return;
+  mode = 'ready'; wait = 0.85; side = body.x > W / 2 ? -1 : 1; dir = side;
+  goal = dir > 0 ? W * (0.72 + Math.random() * 0.1) : W * (0.18 + Math.random() * 0.1);
+  hero.flipTarget = 0; hero.setPose('swing'); faceTravel();
+}
+// Mostly back to the viewer while travelling, angled toward the direction of motion
+function faceTravel() { hero.yawTarget = nearest(Math.PI - dir * 0.75); }
+function nearest(a) { return a + Math.round((hero.yaw - a) / (2 * Math.PI)) * 2 * Math.PI; }
+function settle() { mode = 'settle'; wait = 1.1; want = rest() * (0.85 + Math.random() * 0.5); hero.yawTarget = nearest(Math.PI); }
+const turn = () => { hero.yawTarget += Math.PI * (Math.random() < 0.5 ? -1 : 1); hero.setPose(Math.random() < 0.5 ? 'folded' : 'relaxed'); };
+
+let idleCount = 0;
+function idle() {
+  idleCount++;
+  if (idleCount > 3 && Math.random() < 0.45) { idleCount = 0; startSwing(); return; }
+  const r = Math.random();
+  if (r < 0.32) turn();
+  else if (r < 0.47) hero.setPose('look');
+  else if (r < 0.6) hero.setPose('stretch');
+  else if (r < 0.72) { hero.yawTarget = nearest(0); hero.setPose('wave'); }
+  else if (r < 0.86) { want = rest() * (0.65 + Math.random() * 0.85); hero.setPose('relaxed'); }
+  else hero.setPose('folded');
+  wait = every(4, 8);
+}
+
+function step(dt) {
+  wait -= dt;
+  if (mode === 'hang' && !drag && wait < 0) idle();
+  if (mode === 'ready' && wait < 0) {
+    mode = 'travel'; release(); body.vx = dir * 330; body.vy = 330;
+  }
+  if (mode === 'settle' && wait < 0 && Math.hypot(body.vx, body.vy) < 150) {
+    mode = 'hang'; hero.flipTarget = 1; hero.setPose('relaxed'); wait = every(4, 6);
+  }
+  if (drag) {
+    body.vx += ((drag.x - drag.ox - body.x) * 260 - body.vx * 26) * dt;
+    body.vy += ((drag.y - drag.oy - body.y) * 260 - body.vy * 26) * dt;
+    len = Math.max(30, Math.hypot(body.x - anchor.x, body.y - anchor.y));
+  } else {
+    body.vy -= G * dt;
+    if (attached) {
+      len += (want - len) * (1 - Math.exp(-(mode === 'travel' ? 1.1 : 2.6) * dt));
+      const dx = body.x - anchor.x, dy = body.y - anchor.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
+      if (d > len) {                                    // strand only pulls, never pushes
+        const vr = body.vx * nx + body.vy * ny, pull = (d - len) * 420 + Math.max(vr, -200) * 24;
+        if (pull > 0) { body.vx -= nx * pull * dt; body.vy -= ny * pull * dt; }
+      }
+      const damp = mode === 'travel' ? 0.02 : mode === 'settle' ? 1.9 : 0.55;
+      body.vx *= Math.exp(-damp * dt); body.vy *= Math.exp(-damp * dt);
+      if (mode === 'travel') {
+        if (dir * body.vx < 620 && d > len * 0.98) body.vx += dir * 520 * dt;   // pumps the swing
+        const past = dir * (body.x - anchor.x);
+        if (dir * (goal - anchor.x) < 60) { if (past > 0) settle(); }
+        else if (past > len * 0.5 || (past > 0 && body.vy < 0 && past > len * 0.2)) { release(); body.vy = Math.max(body.vy, 420); }
+      }
+    } else {
+      airTime += dt;
+      if (airTime > 0.24 && (body.vy < 60 || airTime > 0.5)) {
+        const left = dir * (goal - body.x);
+        attach(left < W * 0.27 ? goal : body.x + dir * W * 0.19);
+      }
+    }
+  }
+  body.x += body.vx * dt; body.y += body.vy * dt;
+  body.x = Math.min(W - 20, Math.max(20, body.x));
+  body.y = Math.min(-12, Math.max(-H + 40, body.y));
+}
+
+function frame(dt) {
+  time += dt;
+  const n = Math.ceil(dt / 0.004);
+  for (let i = 0; i < n; i++) step(dt / n);
+  hero.scale = state.size / 1.8;
+  const speed = Math.hypot(body.vx, body.vy);
+  const angle = attached ? Math.atan2(body.x - anchor.x, anchor.y - body.y) : -dir * 0.25;
+  hero.update(dt, body.x, body.y, angle, Math.min(1, speed / 300));
+  tails.update(Math.min(dt, 0.02), time, hero);
+  const slack = attached ? Math.max(0, len - Math.hypot(body.x - anchor.x, body.y)) * 0.5 : 0;
+  strand.update(dt, time, anchor, body, Math.min(40, slack));
+  if (oldStrand.visible) {
+    oldStrand.fade -= dt / 0.7; oldGrip.y += 260 * dt;
+    if (oldStrand.fade <= 0 || oldGrip.y > -25) oldStrand.visible = false;
+    oldStrand.update(dt, time, oldAnchor, oldGrip, 22 * (1 - oldStrand.fade));
+  }
+  updatePointer();
+  return speed;
+}
+function draw() {
+  const r = state.size * 0.95, c = hero.centre;
+  shadowCam.left = c.x - r; shadowCam.right = c.x + r; shadowCam.top = c.y + r; shadowCam.bottom = c.y - r;
+  shadowCam.position.z = 2000; shadowCam.updateProjectionMatrix();
+  shadow.position.set(c.x + 7, c.y - 9, -500); shadow.scale.setScalar(r * 2);
+  const others = scene.children.filter(o => o !== hero.group && o.visible);
+  others.forEach(o => { o.visible = false; });
+  scene.overrideMaterial = flat;
+  renderer.setRenderTarget(shadowRT); renderer.clear(); renderer.render(scene, shadowCam);
+  scene.overrideMaterial = null; others.forEach(o => { o.visible = true; });
+  renderer.setRenderTarget(null); renderer.clear(); renderer.render(scene, cam);
+}
+
+// Clicks pass through unless the pointer is on the hero
+const mouse = { x: -1e4, y: 1e4 }; let interactive = false;
+function updatePointer() {
+  const on = !!drag || hero.hit(mouse.x, mouse.y);
+  if (on !== interactive) { interactive = on; canvas.style.cursor = on ? 'grab' : 'default'; window.desktop?.setInteractive(on); }
+}
+addEventListener('mousemove', e => {
+  mouse.x = e.clientX; mouse.y = -e.clientY;
+  if (drag) { drag.x = mouse.x; drag.y = mouse.y; if (!(e.buttons & 1)) endDrag(); }
+  updatePointer();
+});
+addEventListener('mousedown', e => {
+  if (e.button !== 0 || !hero.hit(e.clientX, -e.clientY)) return;
+  if (!attached) attach(body.x);
+  drag = { x: e.clientX, y: -e.clientY, ox: e.clientX - body.x, oy: -e.clientY - body.y };
+  mode = 'hang'; hero.flipTarget = 1; hero.setPose('stretch'); wait = 4;
+});
+function endDrag() {
+  if (!drag) return;
+  drag = null; mode = 'hang'; want = Math.min(H * 0.55, Math.max(rest() * 0.7, len)); wait = every(4, 6);
+  const v = Math.hypot(body.vx, body.vy), cap = 1500;
+  if (v > cap) { body.vx *= cap / v; body.vy *= cap / v; }
+  strand.pluck(body.vx * 0.25); hero.setPose('relaxed');
+}
+addEventListener('mouseup', endDrag);
+addEventListener('blur', endDrag);
+
+window.desktop?.onState(s => Object.assign(state, s));
+window.desktop?.onAction(a => a === 'swing' ? startSwing() : turn());
+
+let last = performance.now(), manual = false, calm = false, frames = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (manual || (state.paused && !drag)) { last = now; if (state.paused) { updatePointer(); } return; }
+  if (calm && now - last < 30) return;                  // about 30 fps while hanging quietly
+  const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; frames++;   // the first timestamp can precede start-up
+  const speed = frame(dt); draw();
+  calm = !drag && mode === 'hang' && speed < 60 && Math.abs(hero.yawVel) < 0.4 && hero.flip === hero.flipTarget;
+}
+requestAnimationFrame(loop);
+
+// Used by scripts/shots.js to check looks and motion frame by frame
+window.__test = {
+  manual(v) { manual = v; }, portrait(v) { strand.visible = !v; shadow.scale.setScalar(1); shadow.material.visible = !v; }, state, hero, body, anchor, startSwing, turn, get mode() { return mode; }, get frames() { return frames; },
+  get attached() { return attached; }, triangles: hero.mesh.geometry.index.count / 3,
+  run(sec, freeze) { for (let t = 0; t < sec; t += 1 / 60) { if (freeze) wait = 99; frame(1 / 60); } draw(); },
+  place(x, y) { anchor.x = body.x = x; body.y = -y; len = want = y; body.vx = body.vy = 0; tails.fresh = true; }
+};

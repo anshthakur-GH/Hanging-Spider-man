@@ -1,0 +1,88 @@
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { createFullscreenWatcher } = require('./fullscreen');
+
+if (!app.requestSingleInstanceLock()) app.quit();
+
+const DEFAULTS = { size: 130, activity: 'normal', hideInFullscreen: true, startWithWindows: false };
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+let settings = { ...DEFAULTS };
+let win, tray, watcher;
+let paused = false, hidden = false, fullscreenApp = false;
+
+function loadSettings() {
+  try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { /* first run */ }
+}
+function saveSettings() {
+  try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch (e) { console.error('Could not save settings:', e.message); }
+}
+function pushState() {
+  if (win && !win.isDestroyed()) win.webContents.send('state', { size: settings.size, activity: settings.activity, paused });
+}
+function applyVisibility() {
+  if (!win || win.isDestroyed()) return;
+  const show = !hidden && !(fullscreenApp && settings.hideInFullscreen);
+  if (show && !win.isVisible()) { win.showInactive(); win.setAlwaysOnTop(true, 'screen-saver'); }
+  if (!show && win.isVisible()) win.hide();
+}
+function fitToDisplay() {
+  const b = screen.getPrimaryDisplay().bounds;
+  // One pixel short, so Windows does not mistake the overlay for a fullscreen app.
+  win.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height - 1 });
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    transparent: true, frame: false, resizable: false, movable: false, focusable: false,
+    skipTaskbar: true, hasShadow: false, show: false, alwaysOnTop: true, backgroundColor: '#00000000',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: true }
+  });
+  fitToDisplay();
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setIgnoreMouseEvents(true, { forward: true });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.webContents.on('render-process-gone', () => win.reload());
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.on('did-finish-load', () => { pushState(); applyVisibility(); });
+}
+
+function buildMenu() {
+  const radio = (label, key, value) => ({
+    label, type: 'radio', checked: settings[key] === value,
+    click: () => { settings[key] = value; saveSettings(); pushState(); }
+  });
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Pause', type: 'checkbox', checked: paused, click: i => { paused = i.checked; pushState(); } },
+    { label: 'Hide', type: 'checkbox', checked: hidden, click: i => { hidden = i.checked; applyVisibility(); } },
+    { label: 'Swing across now', click: () => win.webContents.send('action', 'swing') },
+    { label: 'Turn around now', click: () => win.webContents.send('action', 'turn') },
+    { type: 'separator' },
+    { label: 'Size', submenu: [radio('Tiny', 'size', 95), radio('Small', 'size', 130), radio('Medium', 'size', 180)] },
+    { label: 'Activity', submenu: [radio('Calm', 'activity', 'calm'), radio('Normal', 'activity', 'normal'), radio('Restless', 'activity', 'restless')] },
+    { label: 'Hide during fullscreen apps', type: 'checkbox', checked: settings.hideInFullscreen,
+      click: i => { settings.hideInFullscreen = i.checked; saveSettings(); applyVisibility(); } },
+    { label: 'Start with Windows', type: 'checkbox', checked: settings.startWithWindows, enabled: app.isPackaged,
+      click: i => { settings.startWithWindows = i.checked; saveSettings(); app.setLoginItemSettings({ openAtLogin: i.checked }); } },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() }
+  ]));
+}
+
+app.whenReady().then(() => {
+  loadSettings();
+  createWindow();
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'icon.png')).resize({ width: 32, height: 32, quality: 'best' }));
+  tray.setToolTip('Dusk Weaver');
+  buildMenu();
+  ipcMain.on('interactive', (e, on) => {
+    if (e.sender === win.webContents) win.setIgnoreMouseEvents(!on, { forward: true });
+  });
+  screen.on('display-metrics-changed', fitToDisplay);
+  screen.on('display-added', fitToDisplay);
+  screen.on('display-removed', fitToDisplay);
+  watcher = createFullscreenWatcher(v => { fullscreenApp = v; applyVisibility(); });
+});
+app.on('will-quit', () => watcher && watcher.stop());
+app.on('window-all-closed', () => app.quit());

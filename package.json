@@ -1,0 +1,42 @@
+{
+  "name": "dusk-weaver",
+  "productName": "Dusk Weaver",
+  "version": "1.0.0",
+  "description": "A tiny original acrobat hero who hangs from a silk strand on top of your Windows desktop.",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "shots": "electron scripts/shots.js",
+    "dist": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "io.github.duskweaver",
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "node_modules/three/build/three.module.js",
+      "node_modules/three/build/three.core.js",
+      "!node_modules/three/examples",
+      "!node_modules/three/src"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.png",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "koffi": "^3.5.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

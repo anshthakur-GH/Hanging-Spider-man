@@ -1,0 +1,25 @@
+// Limb directions in the hero's own frame (y toward the head, z out of the chest, +x their left).
+// Dusk Weaver hangs like an aerial-silk acrobat: strand round one ankle, other leg folded.
+const silkLegs = {
+  legR: [-0.05, -1, 0.04], shinR: [0.02, -1, -0.04], footR: [0, -0.95, 0.3],
+  legL: [0.72, -0.62, 0.42], shinL: [-0.86, -0.42, -0.2], footL: [-0.55, -0.7, 0.3]
+};
+export const POSES = {
+  folded: { ...silkLegs, armL: [0.5, -0.75, 0.42], foreL: [-0.88, 0.18, 0.42], handL: [-0.9, 0.3, 0.1],
+    armR: [-0.5, -0.72, 0.42], foreR: [0.86, 0.02, 0.52], handR: [0.9, 0.25, 0.15], torso: [0.03, 0, 0], head: [0.05, 0, 0] },
+  relaxed: { ...silkLegs, armL: [0.62, 0.76, 0.12], foreL: [0.22, 0.95, 0.25], handL: [0.05, 1, 0.2],
+    armR: [-0.55, 0.8, 0.2], foreR: [-0.25, 0.92, 0.3], handR: [0, 1, 0.25], torso: [-0.05, 0, 0.02], head: [0, 0, 0] },
+  stretch: { ...silkLegs, legL: [0.35, -0.93, 0.1], shinL: [0.25, -0.95, -0.15], footL: [0.1, -1, 0.2],
+    armL: [0.3, 0.95, -0.05], foreL: [0.08, 1, 0], handL: [0, 1, 0], armR: [-0.3, 0.95, -0.05], foreR: [-0.08, 1, 0], handR: [0, 1, 0],
+    torso: [-0.16, 0, 0], head: [-0.2, 0, 0] },
+  look: { ...silkLegs, armL: [0.72, -0.55, 0.3], foreL: [0.15, -0.9, 0.35], handL: [0, -1, 0.2],
+    armR: [-0.6, 0.6, 0.5], foreR: [0.45, 0.6, 0.65], handR: [0.8, 0.4, 0.3], torso: [0.05, 0.25, 0.05], head: [0.1, 0.45, 0.1] },
+  wave: { ...silkLegs, armL: [0.85, 0.3, 0.3], foreL: [0.35, 0.9, 0.2], handL: [0.2, 1, 0.1],
+    armR: [-0.5, -0.72, 0.42], foreR: [0.86, 0.02, 0.52], handR: [0.9, 0.25, 0.15], torso: [0, 0.1, 0.06], head: [0, 0.1, 0.12] },
+  swing: { armR: [-0.2, 0.96, 0.12], foreR: [0.16, 0.98, 0.1], handR: [0, 1, 0], armL: [0.72, -0.25, -0.5], foreL: [0.6, -0.6, -0.3], handL: [0.5, -0.8, -0.1],
+    legL: [0.22, -0.5, 0.82], shinL: [0.05, -0.72, -0.68], footL: [0, -0.9, 0.2], legR: [-0.12, -0.92, -0.32], shinR: [0, -0.62, -0.78], footR: [0, -0.75, -0.6],
+    torso: [-0.08, 0.15, 0.04], head: [-0.05, 0.2, 0] },
+  fly: { armR: [-0.82, 0.5, 0.2], foreR: [-0.5, 0.82, 0.25], handR: [-0.3, 0.9, 0.2], armL: [0.9, 0.2, -0.25], foreL: [0.8, 0.45, 0.1], handL: [0.8, 0.4, 0.2],
+    legL: [0.32, -0.42, 0.85], shinL: [0.1, -0.78, -0.6], footL: [0, -0.9, 0.3], legR: [-0.28, -0.75, 0.58], shinR: [-0.08, -0.55, -0.82], footR: [0, -0.8, -0.4],
+    torso: [0.12, 0, 0], head: [-0.15, 0, 0] }
+};

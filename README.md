@@ -1,0 +1,33 @@
+# Dusk Weaver
+
+A tiny acrobat hero who hangs from a silk strand on top of your Windows desktop. They sway, turn their back, stretch, and swing across the screen over whatever you are working on.
+
+Dusk Weaver is an original character with their own design. This project is not affiliated with Marvel and contains no Marvel artwork.
+
+![Dusk Weaver hanging](docs/hanging.png)
+![Dusk Weaver from the back](docs/back.png)
+
+## Run it
+
+Needs Windows and Node.js 22 or newer.
+
+```
+npm install
+npm start
+```
+
+`npm run dist` builds a Windows installer into `dist/`.
+
+## Controls
+
+- Drag Dusk Weaver with the left mouse button and let go to fling them. Clicks anywhere else go to your apps.
+- Right-click the tray icon to pause, hide, resize, change how active they are, start with Windows, or quit.
+
+## How it works
+
+- Electron provides a transparent, click-through, always-on-top window.
+- The body is sculpted in code from blended volumes, turned into a skinned mesh at start-up, and drawn with Three.js.
+- The suit is painted in a shader, and the strand is a simulated line with a twisted-fibre shader.
+- The app makes no network requests. Settings stay in your Windows user profile.
+
+`npm run shots` renders test poses and checks launch, dragging and a full swing.
