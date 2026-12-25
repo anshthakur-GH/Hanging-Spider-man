@@ -28,7 +28,7 @@ export class Hero {
     this.spin = 0; this.spinTarget = 0;   // mid-air somersault, turned about the body's centre
     this.climb = 0; this.headTurn = 0;
     this.lean = 0; this.time = 0; this.scale = 72;
-    this.head = new THREE.Vector3(); this.feet = new THREE.Vector3(); this.nape = new THREE.Vector3(); this.centre = new THREE.Vector3();
+    this.head = new THREE.Vector3(); this.feet = new THREE.Vector3(); this.centre = new THREE.Vector3();
   }
   setPose(name) { this.pose = name; }
   hold(grip, roll, pose) { this.grip = grip; this.rollTarget = roll; this.pose = pose; }
@@ -102,7 +102,6 @@ export class Hero {
     }
     b.head.localToWorld(this.head.set(0, 0.17, 0));
     b.shinL.localToWorld(this.feet.set(0, -0.2, 0));
-    b.head.localToWorld(this.nape.set(0, 0.0, -0.075));
     b.spine.getWorldPosition(this.centre);
   }
   aim(name, parent, world) {

@@ -1,6 +1,6 @@
 import * as THREE from './three.js';
 import { Hero } from './hero.js';
-import { Strand, Tails } from './strand.js';
+import { Strand } from './strand.js';
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
@@ -33,7 +33,7 @@ for (const [c, i, x, y, z] of [[0xfff3e2, 2.9, -0.7, 1, 1.4], [0x7fdcff, 2.4, 1,
 
 const hero = new Hero();
 scene.add(hero.group);
-const strand = new Strand(scene), oldStrand = new Strand(scene), tails = new Tails(scene);
+const strand = new Strand(scene), oldStrand = new Strand(scene);
 oldStrand.visible = false;
 
 // Soft shadow: the silhouette is drawn small, blurred, and placed behind the hero
@@ -225,7 +225,6 @@ function frame(dt) {
   const speed = Math.hypot(body.vx, body.vy);
   const angle = attached ? Math.atan2(body.x - anchor.x, anchor.y - body.y) : mode === 'rest' ? (perch.kind === 'knees' ? Math.sin(time * 1.7) * 0.09 : 0) : mode === 'leap' ? 0 : -dir * 0.25;
   hero.update(dt, body.x, body.y, angle, Math.min(1, speed / 300));
-  tails.update(Math.min(dt, 0.02), time, hero);
   const slack = attached ? Math.max(0, len - Math.hypot(body.x - anchor.x, body.y)) * 0.5 : 0;
   strand.update(dt, time, anchor, body, Math.min(40, slack));
   if (oldStrand.visible) {
@@ -298,5 +297,5 @@ window.__test = {
   window(w) { win = w; }, stance(grip, roll, pose, yaw) { hero.hold(grip, roll, pose); hero.yaw = hero.yawTarget = yaw; hero.yawVel = 0; hero.snap(); }, get mode() { return mode; }, get frames() { return frames; },
   get attached() { return attached; }, triangles: hero.mesh.geometry.index.count / 3,
   run(sec, freeze, skipDraw) { for (let t = 0; t < sec; t += 1 / 60) { if (freeze) wait = 99; frame(1 / 60); } if (!skipDraw) draw(); },
-  place(x, y) { mode = 'hang'; attached = strand.visible = true; perch = plan = leap = null; crawl = 0; hero.headTurn = 0; anchor.x = body.x = x; body.y = -y; len = want = y; body.vx = body.vy = 0; tails.fresh = true; }
+  place(x, y) { mode = 'hang'; attached = strand.visible = true; perch = plan = leap = null; crawl = 0; hero.headTurn = 0; anchor.x = body.x = x; body.y = -y; len = want = y; body.vx = body.vy = 0; }
 };
