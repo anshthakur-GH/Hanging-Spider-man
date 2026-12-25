@@ -1,29 +1,36 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { createFullscreenWatcher } = require('./fullscreen');
+const { neighbours } = require('./displays');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
-const DEFAULTS = { version: 2, size: 98, activity: 'normal', hideInFullscreen: true, startWithWindows: false };
+const DEFAULTS = { version: 3, size: 98, activity: 'normal', hideInFullscreen: true, quietWhileWorking: true, startWithWindows: true };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = { ...DEFAULTS };
-let win, tray, watcher;
+let displayId = null;                                    // the screen the hero is on
+let win, tray, watcher, busyTimer;
 let paused = false, hidden = false, fullscreenApp = false;
 
 function loadSettings() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
     if (!saved.version) { saved.size = { 95: 75, 180: 130 }[saved.size] || 98; saved.version = 2; }   // sizes shrank by about a quarter
+    if (saved.version < 3) { saved.startWithWindows = saved.hideInFullscreen = true; saved.version = 3; }
     settings = { ...DEFAULTS, ...saved };
   } catch { /* first run */ }
 }
 function saveSettings() {
   try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch (e) { console.error('Could not save settings:', e.message); }
 }
+function display() { return screen.getAllDisplays().find(d => d.id === displayId) || screen.getPrimaryDisplay(); }
+function applyStartup() {
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.startWithWindows, path: process.execPath, name: 'Dusk Weaver' });
+}
 function pushState() {
-  const d = screen.getPrimaryDisplay(), inset = d.bounds.y + d.bounds.height - d.workArea.y - d.workArea.height;   // taskbar height
-  if (win && !win.isDestroyed()) win.webContents.send('state', { size: settings.size, activity: settings.activity, paused, inset });
+  const d = display(), inset = d.bounds.y + d.bounds.height - d.workArea.y - d.workArea.height;   // taskbar height
+  if (win && !win.isDestroyed()) win.webContents.send('state', { size: settings.size, activity: settings.activity, paused, inset, sides: neighbours(screen.getAllDisplays(), d) });
 }
 function applyVisibility() {
   if (!win || win.isDestroyed()) return;
@@ -32,9 +39,10 @@ function applyVisibility() {
   if (!show && win.isVisible()) win.hide();
 }
 function fitToDisplay() {
-  const b = screen.getPrimaryDisplay().bounds;
+  const d = display(), b = d.bounds; displayId = d.id;
   // One pixel short, so Windows does not mistake the overlay for a fullscreen app.
-  win.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height - 1 });
+  const to = { x: b.x, y: b.y, width: b.width, height: b.height - 1 };
+  win.setBounds(to); win.setBounds(to);                  // the second call corrects the size when the screens use different scaling
   pushState();
 }
 
@@ -68,14 +76,17 @@ function buildMenu() {
     { label: 'Throw a silk line', click: () => win.webContents.send('action', 'throw') },
     { label: 'Miss a shot and fall', click: () => win.webContents.send('action', 'fall') },
     { label: 'Drop down the strand', click: () => win.webContents.send('action', 'dive') },
+    { label: 'Go to the other screen', enabled: screen.getAllDisplays().length > 1, click: () => win.webContents.send('action', 'cross') },
     { label: 'Turn around now', click: () => win.webContents.send('action', 'turn') },
     { type: 'separator' },
     { label: 'Size', submenu: [radio('Tiny', 'size', 75), radio('Small', 'size', 98), radio('Medium', 'size', 130)] },
     { label: 'Activity', submenu: [radio('Calm', 'activity', 'calm'), radio('Normal', 'activity', 'normal'), radio('Restless', 'activity', 'restless')] },
     { label: 'Hide during fullscreen apps', type: 'checkbox', checked: settings.hideInFullscreen,
       click: i => { settings.hideInFullscreen = i.checked; saveSettings(); applyVisibility(); } },
+    { label: 'Stay quiet while I work', type: 'checkbox', checked: settings.quietWhileWorking,
+      click: i => { settings.quietWhileWorking = i.checked; saveSettings(); } },
     { label: 'Start with Windows', type: 'checkbox', checked: settings.startWithWindows, enabled: app.isPackaged,
-      click: i => { settings.startWithWindows = i.checked; saveSettings(); app.setLoginItemSettings({ openAtLogin: i.checked }); } },
+      click: i => { settings.startWithWindows = i.checked; saveSettings(); applyStartup(); } },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() }
   ]));
@@ -90,14 +101,30 @@ app.whenReady().then(() => {
   ipcMain.on('interactive', (e, on) => {
     if (e.sender === win.webContents) win.setIgnoreMouseEvents(!on, { forward: true });
   });
-  screen.on('display-metrics-changed', fitToDisplay);
-  screen.on('display-added', fitToDisplay);
-  screen.on('display-removed', fitToDisplay);
+  applyStartup();
+  ipcMain.on('cross', (e, side) => {
+    if (e.sender !== win.webContents) return;
+    const next = neighbours(screen.getAllDisplays(), display())[side];
+    if (next) { displayId = next; fitToDisplay(); win.setAlwaysOnTop(true, 'screen-saver'); }
+    const b = display().bounds;
+    win.webContents.send('enter', { side: next ? side : null, w: b.width, h: b.height - 1 });
+  });
+  const changed = () => { fitToDisplay(); buildMenu(); };
+  screen.on('display-metrics-changed', changed);
+  screen.on('display-removed', changed);
+  screen.on('display-added', () => { changed(); setTimeout(() => { if (!win.isDestroyed()) win.webContents.send('action', 'cross'); }, 4000); });   // go and look at the new screen
+  // Any mouse or keyboard input counts as working; only the time since the last input is read.
+  let busy = null;
+  busyTimer = setInterval(() => {
+    const now = settings.quietWhileWorking && powerMonitor.getSystemIdleTime() < 6;
+    if (now !== busy && !win.isDestroyed()) { busy = now; win.webContents.send('busy', now); }
+  }, 500);
+  win.webContents.on('did-finish-load', () => { busy = null; });
   watcher = createFullscreenWatcher(v => { fullscreenApp = v; applyVisibility(); }, w => {
     if (win.isDestroyed()) return;
-    if (w) { const o = screen.getPrimaryDisplay().bounds, d = screen.screenToDipRect(null, w); w = { id: w.id, x: d.x - o.x, y: d.y - o.y, w: d.width }; }
+    if (w) { const o = display().bounds, d = screen.screenToDipRect(null, w); w = { id: w.id, x: d.x - o.x, y: d.y - o.y, w: d.width }; }
     win.webContents.send('window', w);
   }, Number(win.getNativeWindowHandle().readBigUInt64LE(0)));
 });
-app.on('will-quit', () => watcher && watcher.stop());
+app.on('will-quit', () => { clearInterval(busyTimer); if (watcher) watcher.stop(); });
 app.on('window-all-closed', () => app.quit());

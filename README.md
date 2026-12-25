@@ -18,6 +18,16 @@ npm start
 
 `npm run dist` builds a Windows installer into `dist/`.
 
+## Quiet while you work
+
+While you use the mouse or keyboard, Dusk Weaver moves far less. About six seconds after you stop, they get lively again. The app only reads how long ago the last input was, never what you typed or clicked. You can turn this off in the tray menu.
+
+## Games, start-up and two screens
+
+- Dusk Weaver hides while any app is fullscreen, on any monitor, and comes back afterwards.
+- The installed app starts with Windows. You can turn that off in the tray menu.
+- With a second monitor connected, they swing from one screen to the other.
+
 ## Controls
 
 - Drag Dusk Weaver with the left mouse button and let go to fling them. Clicks anywhere else go to your apps.

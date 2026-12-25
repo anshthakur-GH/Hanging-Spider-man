@@ -1,41 +1,56 @@
-// Watches the window in front: reports when it covers the whole primary monitor, and where it is so the hero can sit on it.
-// Only its position and window class are read, never its title or contents.
+// Watches the window in front: reports fullscreen apps on any monitor, and where a normal window is so the hero can sit on it.
+// Only position, style and window class are read, never the title or contents.
+const SHELL = new Set(['Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'XamlExplorerHostIslandWindow', 'Windows.UI.Core.CoreWindow', 'ForegroundStaging']);
+let api;
+function load() {
+  if (api) return api;
+  const koffi = require('koffi'), user32 = koffi.load('user32.dll'), shell32 = koffi.load('shell32.dll');
+  koffi.struct('RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
+  koffi.struct('MONITORINFO', { cbSize: 'uint32_t', rcMonitor: 'RECT', rcWork: 'RECT', dwFlags: 'uint32_t' });
+  return api = {
+    size: koffi.sizeof('MONITORINFO'),
+    foreground: user32.func('intptr_t __stdcall GetForegroundWindow()'),
+    rect: user32.func('bool __stdcall GetWindowRect(intptr_t hwnd, _Out_ RECT *r)'),
+    className: user32.func('int __stdcall GetClassNameW(intptr_t hwnd, _Out_ uint16_t *buf, int max)'),
+    zoomed: user32.func('bool __stdcall IsZoomed(intptr_t hwnd)'),
+    iconic: user32.func('bool __stdcall IsIconic(intptr_t hwnd)'),
+    visible: user32.func('bool __stdcall IsWindowVisible(intptr_t hwnd)'),
+    style: user32.func('long __stdcall GetWindowLongW(intptr_t hwnd, int index)'),
+    monitor: user32.func('intptr_t __stdcall MonitorFromWindow(intptr_t hwnd, uint32_t flags)'),
+    info: user32.func('bool __stdcall GetMonitorInfoW(intptr_t mon, _Inout_ MONITORINFO *mi)'),
+    state: shell32.func('int __stdcall SHQueryUserNotificationState(_Out_ int *state)')
+  };
+}
+function describe(h) {
+  const a = load(), r = {}, buf = new Uint16Array(128);
+  if (!h || !a.visible(h) || a.iconic(h) || !a.rect(h, r)) return null;
+  const n = a.className(h, buf, 128);
+  if (SHELL.has(String.fromCharCode(...buf.subarray(0, n)))) return null;
+  const mi = { cbSize: a.size, rcMonitor: {}, rcWork: {}, dwFlags: 0 };
+  for (const k of ['rcMonitor', 'rcWork']) mi[k] = { left: 0, top: 0, right: 0, bottom: 0 };
+  if (!a.info(a.monitor(h, 2), mi)) return null;
+  const m = mi.rcMonitor, covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
+  const zoomed = a.zoomed(h), captioned = (a.style(h, -16) & 0xC00000) === 0xC00000;
+  // An ordinary maximized window can also overhang the screen, but it still has a title bar.
+  return { rect: r, zoomed, fullscreen: covers && !(zoomed && captioned) };
+}
 function createFullscreenWatcher(onChange, onWindow, ownHandle) {
-  let api;
-  try {
-    const koffi = require('koffi');
-    const user32 = koffi.load('user32.dll');
-    koffi.struct('RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
-    api = {
-      foreground: user32.func('intptr_t __stdcall GetForegroundWindow()'),
-      rect: user32.func('bool __stdcall GetWindowRect(intptr_t hwnd, _Out_ RECT *r)'),
-      className: user32.func('int __stdcall GetClassNameW(intptr_t hwnd, _Out_ uint16_t *buf, int max)'),
-      zoomed: user32.func('bool __stdcall IsZoomed(intptr_t hwnd)'),
-      metric: user32.func('int __stdcall GetSystemMetrics(int i)')
-    };
-  } catch (e) {
-    console.warn('Fullscreen detection is off:', e.message);
-    return { stop() {} };
-  }
-  const SHELL = new Set(['Progman', 'WorkerW', 'Shell_TrayWnd', 'XamlExplorerHostIslandWindow', 'Windows.UI.Core.CoreWindow', 'ForegroundStaging']);
-  let last = false, lastKey = '';
+  try { load(); } catch (e) { console.warn('Fullscreen detection is off:', e.message); return { stop() {} }; }
+  let last = false, lastKey = '', game = 0;
   const check = () => {
-    let now = false, spot = null;
-    const h = api.foreground();
-    const r = {};
-    if (h && Number(h) !== ownHandle && api.rect(h, r)) {
-      const w = api.metric(0), hgt = api.metric(1);
-      const buf = new Uint16Array(128), n = api.className(h, buf, 128);
-      const normal = !SHELL.has(String.fromCharCode(...buf.subarray(0, n)));
-      now = normal && r.left <= 0 && r.top <= 0 && r.right >= w && r.bottom >= hgt;
-      if (normal && !now && !api.zoomed(h)) spot = { id: Number(h), x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top };
-    }
-    // A maximized window also overhangs the screen edges when the taskbar auto-hides, which is fine to treat as fullscreen.
+    const h = Number(api.foreground()), d = h && h !== ownHandle ? describe(h) : null, st = [0];
+    if (d && d.fullscreen) game = h;
+    // Keep hiding when focus moves to another screen while the game is still up.
+    else if (game) { const g = describe(game); if (!g || !g.fullscreen) game = 0; }
+    api.state(st);                                     // 3 = exclusive Direct3D game, 4 = presentation
+    const now = !!game || st[0] === 3 || st[0] === 4;
+    const spot = d && !d.fullscreen && !d.zoomed ? { id: h, x: d.rect.left, y: d.rect.top, width: d.rect.right - d.rect.left, height: d.rect.bottom - d.rect.top } : null;
     const key = JSON.stringify(spot);
     if (key !== lastKey) { lastKey = key; onWindow(spot); }
     if (now !== last) { last = now; onChange(now); }
   };
+  check();
   const timer = setInterval(check, 150);
   return { stop: () => clearInterval(timer) };
 }
-module.exports = { createFullscreenWatcher };
+module.exports = { createFullscreenWatcher, describe };

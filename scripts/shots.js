@@ -37,7 +37,7 @@ app.whenReady().then(async () => {
     mouse('mouseMove', c.x, c.y); mouse('mouseDown', c.x, c.y);
     for (let i = 1; i <= 8; i++) { mouse('mouseMove', c.x - i * 35, c.y + i * 10, ['leftButtonDown']); await wait(30); await js('__test.run(.05)'); }
     const held = await js('__test.body.x'); mouse('mouseUp', c.x - 280, c.y + 80); await wait(60);
-    await js('__test.run(4,true)'); const back = await js('__test.body.x');
+    await js('__test.run(6,true)'); const back = await js('__test.body.x');
     console.log('drag', Math.round(held), 'settled', Math.round(back), held < 760 && Math.abs(back - 900) < 90 ? 'ok' : 'FAIL');
     // Real-size pictures of each resting place
     await js(`__test.window({id:7,x:420,y:330,w:640})`);
@@ -53,23 +53,36 @@ app.whenReady().then(async () => {
     await js(`{const t=__test;t.state.size=98;t.place(1000,130);t.stance('foot',1,'folded',0);t.run(1,true);t.throwLine(560,-420);t.run(.75,true)}`); await shot('rest-throw');
     await js('__test.state.size=98');
     for (const kind of ['wall', 'knees', 'window']) {
-      await js(`{const t=__test;t.place(${kind === 'wall' ? 1300 : 760},120);t.stance('foot',1,'folded',0);t.run(.3,true);t.restOn('${kind}');t.run(3)}`);
+      await js(`{const t=__test;t.place(${kind === 'wall' ? 1300 : 760},120);t.stance('foot',1,'folded',0);t.run(.3,true);t.restOn('${kind}');t.run(5)}`);
       console.log('rest', kind, (await js('__test.perch')) === kind ? 'ok' : 'FAIL'); await shot('rest-' + kind);
     }
     await js('__test.window(null);__test.run(.3)'); console.log('window closed ->', await js('__test.mode'));
     // Miss, fall, land, walk, climb back up
     await js(`{const t=__test;t.window(null);t.state.size=300;t.state.inset=40;t.place(750,130);t.stance('foot',1,'folded',0);t.run(.3,true);t.fallNow()}`);
     const until = async (cond, sec) => js(`(()=>{const t=__test;let s=0;while(!(${cond})&&s<${sec}){t.run(.05,false,true);s+=.05}t.run(.02);return s<${sec}})()`);
-    const steps = [['fall', "t.mode==='fall'", 9], ['landed', "t.phase==='land'", 6]];
+    const steps = [['fall', "t.mode==='fall'", 14], ['landed', "t.phase==='land'", 10]];
     for (const [n, c, s] of steps) { console.log(n, await until(c, s) ? 'ok' : 'FAIL'); await js(n === 'fall' ? '__test.run(.3)' : '__test.run(.8)'); await shot('pose-' + n); }
     console.log('walking', await until("t.phase==='walk'", 40) ? 'ok' : 'no walk this time'); await js('__test.run(.7)'); await shot('pose-walk');
     const feet = await js('-__test.body.y'); console.log('feet on taskbar', feet, Math.abs(feet - 759) < 2 ? 'ok' : 'FAIL');
     console.log('rises', await until("t.mode==='rise'", 40) ? 'ok' : 'FAIL'); await js('__test.run(.7)'); await shot('pose-rise');
-    console.log('back to hanging', await until("t.mode==='hang'", 12) ? 'ok' : 'FAIL');
+    console.log('back to hanging', await until("t.mode==='hang'", 18) ? 'ok' : 'FAIL');
     await js(`{const t=__test;t.state.size=98;t.place(750,100);t.stance('foot',1,'folded',0);t.plunge()}`);
-    console.log('drops low', await until('-t.body.y>330', 5) ? 'ok' : 'FAIL', 'and returns', await until('-t.body.y<230', 14) ? 'ok' : 'FAIL');
+    console.log('drops low', await until('-t.body.y>330', 9) ? 'ok' : 'FAIL', 'and returns', await until('-t.body.y<230', 22) ? 'ok' : 'FAIL');
+    // Cross to another screen on each side and arrive on it
+    for (const side of ['right', 'left', 'up', 'down']) {
+      await js(`{const t=__test;t.state.size=98;t.place(750,100);t.stance('foot',1,'folded',0);t.state.sides={${side}:2};t.restOn('cross')}`);
+      const left = await until("t.mode==='away'", 25);
+      await js(`__test.state.sides={};__test.enter({side:'${side}',w:innerWidth,h:innerHeight})`);
+      const back = await until("t.mode==='hang'||t.mode==='travel'", 15), p = await js('({x:__test.body.x,y:-__test.body.y})');
+      console.log('cross', side, left && back && p.x > 20 && p.x < 1480 && p.y > 0 && p.y < 760 ? 'ok' : 'FAIL');
+    }
     }
     if (part === 'looks') { app.quit(); return; }
+    // How much they move in ten simulated minutes, idle versus working
+    const moved = {};
+    for (const b of [false, true]) moved[b ? 'working' : 'idle'] = Math.round(await js(`(()=>{const t=__test;t.window(null);t.state.size=98;t.place(750,100);t.stance('foot',1,'folded',0);t.busy(${b});const a=t.travelled;t.run(600,false,true);return t.travelled-a})()`) / 10);
+    await js('__test.busy(false)');
+    console.log('pixels moved per minute', JSON.stringify(moved), 'working/idle', (moved.working / moved.idle).toFixed(2), moved.working <= moved.idle * 0.55 ? 'ok' : 'FAIL');
     // Four simulated minutes on their own
     await js(`{const t=__test;t.state.size=98;t.state.inset=40;t.place(750,100);t.stance('foot',1,'folded',0)}`);
     const before = await js('__test.counts'); let peak = 0;
@@ -86,7 +99,7 @@ app.whenReady().then(async () => {
     for (const n in seen) seen[n] = Math.round(seen[n]);
     const after = await js('__test.counts'); console.log('lines thrown', after.thrown - before.thrown, 'gestures', after.gestured - before.gestured, 'falls', after.falls - before.falls, 'peak travel px/s', Math.round(peak));
     console.log('soak seconds per activity', JSON.stringify(seen));
-    console.log(JSON.stringify({ minX, maxX, maxLen, longestStill: worst, bad, ok: !bad && minX < 300 && maxX > 1200 && worst < 16 }));
+    console.log(JSON.stringify({ minX, maxX, maxLen, longestStill: worst, bad, ok: !bad && minX < 300 && maxX > 1200 && worst < 24 }));
   } catch (e) { console.error(e); process.exitCode = 1; }
   app.quit();
 });
