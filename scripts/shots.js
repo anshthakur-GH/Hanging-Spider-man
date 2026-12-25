@@ -40,28 +40,35 @@ app.whenReady().then(async () => {
     // Real-size pictures of each resting place
     await js(`__test.window({id:7,x:420,y:330,w:640})`);
     for (const [kind, x] of [['sideL', 14], ['sideR', 1486]]) {
-      await js(`{const t=__test;t.state.size=300;t.place(750,120);t.stance('foot',1,'folded',0);t.run(.3,true);t.restOn('${kind}');for(let i=0;i<150&&t.mode!=='rest';i++)t.run(.1,false,true);t.run(1)}`);
+      await js(`{const t=__test;t.state.size=300;t.place(750,120);t.stance('foot',1,'folded',0);t.run(.3,true);t.restOn('${kind}');for(let i=0;i<300&&t.mode!=='rest';i++)t.run(.1,false,true);t.run(1)}`);
       const s = await js('({p:__test.perch,x:__test.body.x,m:__test.mode})');
       console.log('rest', kind, Math.round(s.x), s.p === 'side' && s.m === 'rest' && Math.abs(s.x - x) < 8 ? 'ok' : 'FAIL'); await shot('rest-' + kind);
     }
-    await js('__test.state.size=130');
+    // Gestures and a thrown line
+    for (const [g, at] of [['wave', 1], ['salute', 1], ['shrug', 1], ['cheer', 1], ['think', 1], ['point', 1]]) {
+      await js(`{const t=__test;t.state.size=380;t.place(750,90);t.stance('foot',1,'folded',0.2);t.run(.5,true);t.hero.gesticulate('${g}',9);t.run(${at},true);t.hero.gesture=null}`); await shot('pose-' + g);
+    }
+    await js(`{const t=__test;t.state.size=98;t.place(1000,130);t.stance('foot',1,'folded',0);t.run(1,true);t.throwLine(560,-420);t.run(.75,true)}`); await shot('rest-throw');
+    await js('__test.state.size=98');
     for (const kind of ['wall', 'knees', 'window']) {
       await js(`{const t=__test;t.place(${kind === 'wall' ? 1300 : 760},120);t.stance('foot',1,'folded',0);t.run(.3,true);t.restOn('${kind}');t.run(3)}`);
       console.log('rest', kind, (await js('__test.perch')) === kind ? 'ok' : 'FAIL'); await shot('rest-' + kind);
     }
     await js('__test.window(null);__test.run(.3)'); console.log('window closed ->', await js('__test.mode'));
     // Four simulated minutes on their own
-    const seen = {}; let still = 0, worst = 0, px = 0, py = 0, minX = 1e9, maxX = 0, maxLen = 0, bad = 0;
+    const before = await js('__test.counts'); let peak = 0;
+    const seen = {}; let still = 0, worst = 0, px = 0, py = 0, minX = 1e9, maxX = 0, maxLen = 0, bad = 0, lx = 750, ly = 100;
     for (let k = 0; k < 24; k++) {
       const rows = await js(`(()=>{const t=__test,o=[];t.window(${k % 2 ? '{id:9,x:300,y:360,w:700}' : 'null'});for(let i=0;i<50;i++){t.run(.2,false,true);o.push([t.mode,t.perch,t.body.x,-t.body.y,t.len])}return o})()`);
       for (const [m, p, x, y, l] of rows) {
         const n = m === 'rest' ? 'rest:' + p + (p === 'side' ? (x < 750 ? ' left' : ' right') : '') : m; seen[n] = (seen[n] || 0) + 0.2;
         still = Math.hypot(x - px, y - py) < 2 ? still + 0.2 : 0; worst = Math.max(worst, still); px = x; py = y;
-        minX = Math.min(minX, x); maxX = Math.max(maxX, x); maxLen = Math.max(maxLen, l);
+        if (m === 'travel') peak = Math.max(peak, Math.min(5000, Math.hypot(x - lx, y - ly) / 0.2)); lx = x; ly = y; minX = Math.min(minX, x); maxX = Math.max(maxX, x); maxLen = Math.max(maxLen, l);
         if (!Number.isFinite(x + y) || x < -1 || x > 1501 || y < -1 || y > 800) bad++;
       }
     }
     for (const n in seen) seen[n] = Math.round(seen[n]);
+    const after = await js('__test.counts'); console.log('lines thrown', after.thrown - before.thrown, 'gestures', after.gestured - before.gestured, 'peak travel px/s', Math.round(peak));
     console.log('soak seconds per activity', JSON.stringify(seen));
     console.log(JSON.stringify({ minX, maxX, maxLen, longestStill: worst, bad, ok: !bad && minX < 300 && maxX > 1200 && worst < 14 }));
   } catch (e) { console.error(e); process.exitCode = 1; }

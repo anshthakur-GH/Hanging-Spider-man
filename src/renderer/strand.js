@@ -1,8 +1,7 @@
 import * as THREE from './three.js';
 
-const SEG = 90;
 // A flat ribbon whose shader draws twisted silk fibres.
-function ribbon(width, twist, scene, order) {
+function ribbon(width, twist, scene, order, SEG = 90) {
   const g = new THREE.BufferGeometry(), n = SEG + 1;
   const pos = new Float32Array(n * 6), uv = new Float32Array(n * 4), idx = [];
   for (let i = 0; i < SEG; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
@@ -64,7 +63,7 @@ export class Strand {
   pluck(v) { this.modeVel[0] += v; this.modeVel[1] -= v * 0.6; }
   // a = anchor on the screen edge, b = grip. y is up.
   update(dt, time, a, b, slack) {
-    this.grow = Math.min(1, this.grow + dt / 0.13);
+    this.grow = Math.min(1, this.grow + dt / 0.26);
     const freq = [11, 21, 32];
     for (let i = 0; i < 3; i++) {
       this.modeVel[i] -= this.modes[i] * freq[i] ** 2 * dt;
@@ -90,5 +89,40 @@ export class Strand {
     this.tail.draw(t => [b.x - dx * 14 * t + Math.sin(t * 2.6) * (3 + sway * 0.6), b.y - dy * 14 * t]);
     this.main.mesh.visible = this.tail.mesh.visible = this.visible;
     for (const r of [this.main, this.tail, ...this.roots]) { r.m.uniforms.uTime.value = time; r.m.uniforms.uFade.value = this.fade; }
+  }
+}
+
+// A silk line thrown from the hand. It flies out, sticks with a small burst of threads, then falls away.
+export class ThrownLine {
+  constructor(scene) {
+    this.line = ribbon(3.2, 0.8, scene, 4, 48);
+    this.burst = Array.from({ length: 6 }, () => ribbon(2.2, 1.1, scene, 4, 6));
+    this.active = false; this.hide();
+  }
+  hide() { this.active = false; this.line.mesh.visible = false; for (const r of this.burst) r.mesh.visible = false; }
+  fire(x, y, delay) {
+    Object.assign(this, { active: true, x, y, t: -delay, stay: 0.5 + Math.random() * 0.9, bend: (Math.random() - 0.5) * 50, from: null });
+    this.rays = this.burst.map((_, i) => [i / 6 * Math.PI * 2 + Math.random() * 0.7, 7 + Math.random() * 9]);
+  }
+  update(dt, hand) {
+    if (!this.active) return;
+    this.t += dt;
+    if (this.t < 0) return;
+    const { x, y, t } = this, far = Math.hypot(x - hand.x, y - hand.y), fly = Math.max(0.16, far / 1700), g = Math.min(1, t / fly);
+    const loose = Math.max(0, t - fly - this.stay), fade = Math.max(0, 1 - loose / 0.7);
+    if (!loose || !this.from) this.from = { x: hand.x, y: hand.y };       // held until it is let go
+    if (!fade) { this.hide(); return; }
+    const a = this.from, ay = a.y - loose * loose * 420, dx = x - a.x, dy = y - ay, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+    this.line.mesh.visible = true;
+    this.line.draw(u => {
+      const d = u * g, off = this.bend * Math.sin(Math.PI * u) * (1 - g * 0.8) + (1 - g) * 11 * Math.sin(u * 24 + t * 30) * u, sag = Math.sin(Math.PI * d) * (4 + loose * 90);
+      return [a.x + dx * d + nx * off, ay + dy * d + ny * off - sag];
+    });
+    this.burst.forEach((r, i) => {
+      const open = Math.min(1, Math.max(0, (t - fly) / 0.12)), [ang, l] = this.rays[i];
+      r.mesh.visible = open > 0;
+      if (open) r.draw(u => [x + Math.cos(ang + u * 0.3) * l * u * open, y + Math.sin(ang + u * 0.3) * l * u * open]);
+    });
+    for (const r of [this.line, ...this.burst]) { r.m.uniforms.uFade.value = fade; r.m.uniforms.uTime.value = t; }
   }
 }

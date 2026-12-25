@@ -1,7 +1,7 @@
 import * as THREE from './three.js';
 import { buildGeometry, buildSkeleton, REST_DIR } from './body.js';
 import { buildSuit } from './suit.js';
-import { POSES } from './poses.js';
+import { POSES, GESTURES } from './poses.js';
 
 const LIMBS = Object.keys(REST_DIR);
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -26,7 +26,10 @@ export class Hero {
     this.roll = 1; this.rollTarget = 1;   // half turns: 1 = upside down, 0 = upright
     this.grip = 'foot'; this.weight = { foot: 1, hand: 0, knees: 0, seat: 0, wall: 0 };   // which part touches the strand or surface
     this.spin = 0; this.spinTarget = 0;   // mid-air somersault, turned about the body's centre
-    this.climb = 0; this.headTurn = 0;
+    this.climb = 0; this.headTurn = 0; this.tempo = 1;
+    this.gesture = null; this.gestureTime = 0;   // arm movement layered over the pose
+    this.reach = null;                           // screen point the left arm is throwing a line at
+    this.palm = new THREE.Vector3();
     this.lean = 0; this.time = 0; this.scale = 72;
     this.head = new THREE.Vector3(); this.feet = new THREE.Vector3(); this.centre = new THREE.Vector3();
   }
@@ -37,16 +40,29 @@ export class Hero {
     this.roll = this.rollTarget; this.spin = this.spinTarget = 0;
     for (const k in this.cur) { this.cur[k].set(...POSES[this.pose][k]); this.vel[k].set(0, 0, 0); }
   }
+  gesticulate(name, sec) { this.gesture = name; this.gestureTime = 0; this.gestureEnd = sec; }
+  throwAt(x, y, sec = 0.9) { this.reach = { x, y, left: sec }; }
   somersault(dir) { this.spin = 0; this.spinTarget = dir * 2 * Math.PI; }
   get settled() { return this.roll === this.rollTarget && this.weight[this.grip] === 1 && !this.spinTarget; }
   update(dt, x, y, angle, energy) {
     this.time += dt;
     const t = this.time, P = POSES[this.pose], c = this.cur;
+    let gest = null, shift = null;
+    if (this.gesture) {
+      this.gestureTime += dt;
+      if (this.gestureTime > this.gestureEnd) this.gesture = null;
+      else { gest = GESTURES[this.gesture]; shift = gest.move(this.gestureTime); }
+    }
+    if (this.reach && (this.reach.left -= dt) < 0) this.reach = null;
     for (const k in c) {                       // each limb is a small spring, so moves overlap naturally
       v1.set(...P[k]);
+      const busy = k.endsWith('R') && this.grip === 'hand';     // never let go of the strand to gesture
+      if (gest && gest[k] && !busy) { v1.set(...gest[k]); if (shift[k]) v1.add(v3.set(...shift[k])); }
+      if (this.reach && (k === 'armL' || k === 'foreL' || k === 'handL'))
+        v1.set(this.reach.x - this.centre.x, this.reach.y - this.centre.y, 0).normalize().setZ(0.25).applyQuaternion(q1.copy(this.group.quaternion).invert());
       if (k === 'head') v1.x += Math.sin(t * 0.7) * 0.03, v1.y += Math.sin(t * 0.43) * 0.1;
       if (k === 'torso') v1.x += Math.sin(t * 1.5) * 0.018;
-      if (this.pose === 'wave' && k === 'foreL') v1.x += Math.sin(t * 9) * 0.55;
+      if (this.pose === 'wave' && k === 'foreL' && !gest && !this.reach) v1.x += Math.sin(t * 9) * 0.55;
       if (this.pose === 'relaxed' && k.startsWith('fore')) v1.x += Math.sin(t * 1.1 + (k === 'foreL' ? 0 : 1)) * 0.08;
       if (k.startsWith('shin') || k.startsWith('fore')) v1.z += Math.sin(t * 2.3 + k.length) * 0.05 * energy;
       if (this.pose === 'sit' && k.startsWith('shin')) v1.z += Math.sin(t * 2.2 + (k === 'shinL' ? 0 : 2.4)) * 0.28;
@@ -65,7 +81,7 @@ export class Hero {
     const move = (a, b, r) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), r);
     this.roll = move(this.roll, this.rollTarget, dt / 0.5);
     for (const k in this.weight) this.weight[k] = move(this.weight[k], k === this.grip ? 1 : 0, dt / 0.42);
-    if (this.spinTarget) { this.spin = move(this.spin, this.spinTarget, dt * 2 * Math.PI / 0.58); if (this.spin === this.spinTarget) this.spin = this.spinTarget = 0; }
+    if (this.spinTarget) { this.spin = move(this.spin, this.spinTarget, dt * this.tempo * 2 * Math.PI / 0.58); if (this.spin === this.spinTarget) this.spin = this.spinTarget = 0; }
     this.lean += (angle - this.lean) * (1 - Math.exp(-14 * dt));
 
     const f = smooth(this.roll), b = this.bones, g = this.group;
@@ -102,6 +118,7 @@ export class Hero {
     }
     b.head.localToWorld(this.head.set(0, 0.17, 0));
     b.shinL.localToWorld(this.feet.set(0, -0.2, 0));
+    b.handL.localToWorld(this.palm.set(0.045, -0.045, 0.012));
     b.spine.getWorldPosition(this.centre);
   }
   aim(name, parent, world) {

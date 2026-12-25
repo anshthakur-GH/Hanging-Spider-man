@@ -5,14 +5,18 @@ const { createFullscreenWatcher } = require('./fullscreen');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
-const DEFAULTS = { size: 130, activity: 'normal', hideInFullscreen: true, startWithWindows: false };
+const DEFAULTS = { version: 2, size: 98, activity: 'normal', hideInFullscreen: true, startWithWindows: false };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = { ...DEFAULTS };
 let win, tray, watcher;
 let paused = false, hidden = false, fullscreenApp = false;
 
 function loadSettings() {
-  try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { /* first run */ }
+  try {
+    const saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
+    if (!saved.version) { saved.size = { 95: 75, 180: 130 }[saved.size] || 98; saved.version = 2; }   // sizes shrank by about a quarter
+    settings = { ...DEFAULTS, ...saved };
+  } catch { /* first run */ }
 }
 function saveSettings() {
   try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch (e) { console.error('Could not save settings:', e.message); }
@@ -58,9 +62,11 @@ function buildMenu() {
     { label: 'Hide', type: 'checkbox', checked: hidden, click: i => { hidden = i.checked; applyVisibility(); } },
     { label: 'Swing across now', click: () => win.webContents.send('action', 'swing') },
     { label: 'Rest now', submenu: [['Hang by the legs, left side', 'sideL'], ['Hang by the legs, right side', 'sideR'], ['Climb the side of the screen', 'wall'], ['From the top of the screen', 'knees'], ['On the window in front', 'window']].map(([label, a]) => ({ label, click: () => win.webContents.send('action', a) })) },
+    { label: 'Make a gesture', click: () => win.webContents.send('action', 'gesture') },
+    { label: 'Throw a silk line', click: () => win.webContents.send('action', 'throw') },
     { label: 'Turn around now', click: () => win.webContents.send('action', 'turn') },
     { type: 'separator' },
-    { label: 'Size', submenu: [radio('Tiny', 'size', 95), radio('Small', 'size', 130), radio('Medium', 'size', 180)] },
+    { label: 'Size', submenu: [radio('Tiny', 'size', 75), radio('Small', 'size', 98), radio('Medium', 'size', 130)] },
     { label: 'Activity', submenu: [radio('Calm', 'activity', 'calm'), radio('Normal', 'activity', 'normal'), radio('Restless', 'activity', 'restless')] },
     { label: 'Hide during fullscreen apps', type: 'checkbox', checked: settings.hideInFullscreen,
       click: i => { settings.hideInFullscreen = i.checked; saveSettings(); applyVisibility(); } },
