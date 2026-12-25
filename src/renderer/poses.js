@@ -5,6 +5,15 @@ const silkLegs = {
   legL: [0.72, -0.62, 0.42], shinL: [-0.86, -0.42, -0.2], footL: [-0.55, -0.7, 0.3]
 };
 export const POSES = {
+  // Hooked over the top of the monitor by both knees
+  knees: { legL: [0.12, -1, 0.12], shinL: [0.05, -0.55, -0.85], footL: [0, -0.6, -0.8], legR: [-0.12, -1, 0.12], shinR: [-0.05, -0.55, -0.85], footR: [0, -0.6, -0.8],
+    armL: [0.6, 0.78, 0.15], foreL: [0.1, 0.95, 0.3], handL: [0, 1, 0.2], armR: [-0.6, 0.78, 0.15], foreR: [-0.1, 0.95, 0.3], handR: [0, 1, 0.2], torso: [-0.06, 0, 0], head: [-0.05, 0, 0] },
+  // Sitting on a window with the legs dangling
+  sit: { legL: [0.2, -0.15, 1], shinL: [0.06, -1, 0.1], footL: [0.05, -0.5, 0.85], legR: [-0.2, -0.1, 1], shinR: [-0.04, -1, 0.15], footR: [-0.05, -0.5, 0.85],
+    armL: [0.5, -0.86, -0.25], foreL: [0.05, -0.98, 0.1], handL: [0.3, -0.7, 0.5], armR: [-0.45, -0.75, 0.35], foreR: [0.35, -0.5, 0.8], handR: [0.3, -0.5, 0.8], torso: [0.12, 0, 0.03], head: [0.05, 0, 0.05] },
+  // Ladder-style climbing stance against the side of the screen
+  climb: { armL: [0.45, 0.55, 0.7], foreL: [-0.05, 0.6, 0.8], handL: [0, 0.9, 0.45], armR: [-0.45, 0.1, 0.85], foreR: [0.05, 0.6, 0.8], handR: [0, 0.9, 0.45],
+    legL: [0.45, -0.15, 0.8], shinL: [0.05, -0.95, 0.12], footL: [0.1, -0.2, 1], legR: [-0.4, -0.55, 0.62], shinR: [-0.05, -0.85, 0.36], footR: [-0.1, -0.2, 1], torso: [0.05, 0, 0], head: [-0.1, 0, 0] },
   folded: { ...silkLegs, armL: [0.5, -0.75, 0.42], foreL: [-0.88, 0.18, 0.42], handL: [-0.9, 0.3, 0.1],
     armR: [-0.5, -0.72, 0.42], foreR: [0.86, 0.02, 0.52], handR: [0.9, 0.25, 0.15], torso: [0.03, 0, 0], head: [0.05, 0, 0] },
   relaxed: { ...silkLegs, armL: [0.62, 0.76, 0.12], foreL: [0.22, 0.95, 0.25], handL: [0.05, 1, 0.2],

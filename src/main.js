@@ -57,6 +57,7 @@ function buildMenu() {
     { label: 'Pause', type: 'checkbox', checked: paused, click: i => { paused = i.checked; pushState(); } },
     { label: 'Hide', type: 'checkbox', checked: hidden, click: i => { hidden = i.checked; applyVisibility(); } },
     { label: 'Swing across now', click: () => win.webContents.send('action', 'swing') },
+    { label: 'Rest now', submenu: [['On the side of the screen', 'wall'], ['From the top of the screen', 'knees'], ['On the window in front', 'window']].map(([label, a]) => ({ label, click: () => win.webContents.send('action', a) })) },
     { label: 'Turn around now', click: () => win.webContents.send('action', 'turn') },
     { type: 'separator' },
     { label: 'Size', submenu: [radio('Tiny', 'size', 95), radio('Small', 'size', 130), radio('Medium', 'size', 180)] },
@@ -82,7 +83,11 @@ app.whenReady().then(() => {
   screen.on('display-metrics-changed', fitToDisplay);
   screen.on('display-added', fitToDisplay);
   screen.on('display-removed', fitToDisplay);
-  watcher = createFullscreenWatcher(v => { fullscreenApp = v; applyVisibility(); });
+  watcher = createFullscreenWatcher(v => { fullscreenApp = v; applyVisibility(); }, w => {
+    if (win.isDestroyed()) return;
+    if (w) { const o = screen.getPrimaryDisplay().bounds, d = screen.screenToDipRect(null, w); w = { id: w.id, x: d.x - o.x, y: d.y - o.y, w: d.width }; }
+    win.webContents.send('window', w);
+  }, Number(win.getNativeWindowHandle().readBigUInt64LE(0)));
 });
 app.on('will-quit', () => watcher && watcher.stop());
 app.on('window-all-closed', () => app.quit());

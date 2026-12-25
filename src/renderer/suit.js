@@ -2,7 +2,7 @@
 import * as THREE from './three.js';
 
 export function buildSuit() {
-  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.04, sheen: 0.5, sheenRoughness: 0.45, sheenColor: new THREE.Color(0x3fa9a6) });
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.04, sheen: 0.5, sheenRoughness: 0.45, sheenColor: new THREE.Color(0xd98a4a) });
   m.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRest;varying vec3 vRestN;')
@@ -13,7 +13,7 @@ export function buildSuit() {
       float band(float d,float h){return fill(abs(d)-h);}
       vec3 suitGlow;float suitRough;
       vec3 paintSuit(vec3 p,vec3 n){
-        vec3 coal=vec3(.032,.042,.052),teal=vec3(.012,.19,.205),deep=vec3(.008,.095,.108),amber=vec3(.92,.36,.035);
+        vec3 coal=vec3(.026,.025,.027),teal=vec3(.5,.095,.006),deep=vec3(.075,.062,.058),amber=vec3(.88,.62,.3); // black, burnt orange, graphite, pale gold
         suitGlow=vec3(0.);suitRough=.62;
         float ax=abs(p.x),back=smoothstep(.02,-.04,p.z);
         vec3 c=coal;
@@ -27,7 +27,7 @@ export function buildSuit() {
           c=mix(c,teal,fill(yoke));
           c=mix(c,amber,band(yoke,.0065));
           float sash=p.y-(1.005+.06*p.x);
-          c=mix(c,amber*.82,band(sash,.024));
+          c=mix(c,coal*.5,band(sash,.031));c=mix(c,teal,band(sash,.024));c=mix(c,amber,band(ax,.026)*band(sash,.019));
           c=mix(c,amber*.35,band(sash-.008*sin(p.x*70.),.0025));
           // Woven rope down the spine: two strands passing over and under each other
           if(p.z<0.){
@@ -50,8 +50,8 @@ export function buildSuit() {
           float visor=(p.y-1.688)-ax*.24;                // shallow chevron, tapering outward
           float v=band(visor,.0175-ax*.11)*fill(ax-.078);
           mask=mix(mask,coal*.25,band(visor,.026-ax*.11)*fill(ax-.086));
-          mask=mix(mask,vec3(.95,.4,.04),v);
-          suitGlow=vec3(1.,.36,.03)*v*isFace*.6;
+          mask=mix(mask,vec3(.95,.68,.32),v);
+          suitGlow=vec3(1.,.62,.24)*v*isFace*.45;
           suitRough=mix(.62,.28,isFace);
           c=mix(c,mask,isFace);
         }else if(isArm){
@@ -80,7 +80,7 @@ export function buildSuit() {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=suitRough;')
       .replace('#include <emissivemap_fragment>', `
         float rim=pow(1.-clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),3.);
-        totalEmissiveRadiance+=suitGlow+vec3(.16,.42,.46)*rim*.55;`);
+        totalEmissiveRadiance+=suitGlow+vec3(.5,.36,.24)*rim*.5;`);
   };
   return m;
 }

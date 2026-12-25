@@ -51,12 +51,12 @@ function ribbon(width, twist, scene, order) {
   };
 }
 
-const ROOTS = [-34, -17, -4, 12, 29];
+const ROOTS = [-20, -10, -2, 8, 17];
 export class Strand {
   constructor(scene) {
-    this.main = ribbon(5, 0.62, scene, 1);
-    this.roots = ROOTS.map(() => ribbon(2.8, 1.1, scene, 0));
-    this.tail = ribbon(3.6, 0.8, scene, 3);
+    this.main = ribbon(4.2, 0.72, scene, 1);
+    this.roots = ROOTS.map(() => ribbon(2.4, 1.1, scene, 0));
+    this.tail = ribbon(3.2, 0.8, scene, 3);
     this.modes = [0, 0, 0]; this.modeVel = [0, 0, 0];   // standing waves along the line
     this.grow = 1; this.fade = 1; this.visible = true;
   }
@@ -72,7 +72,7 @@ export class Strand {
       this.modes[i] += this.modeVel[i] * dt;
     }
     let dx = a.x - b.x, dy = a.y - b.y; const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
-    const breeze = Math.sin(time * 1.3) * 0.7, split = Math.min(30, len * 0.3), g = this.grow;
+    const breeze = Math.sin(time * 1.3) * 0.7, split = Math.min(18, len * 0.25), g = this.grow;
     const line = t => {                                   // 0 at the grip, 1 at the anchor
       const d = t * (len - split) * g, u = d / len, pi = Math.PI * u;
       const off = (this.modes[0] + breeze) * Math.sin(pi) + this.modes[1] * Math.sin(2 * pi) + this.modes[2] * Math.sin(3 * pi)
@@ -87,16 +87,16 @@ export class Strand {
     });
     // Loose end below the grip
     const sway = Math.sin(time * 2.1) * 2.5 + this.modes[0] * 0.4;
-    this.tail.draw(t => [b.x - dx * 24 * t + Math.sin(t * 2.6) * (4 + sway), b.y - dy * 24 * t]);
+    this.tail.draw(t => [b.x - dx * 14 * t + Math.sin(t * 2.6) * (3 + sway * 0.6), b.y - dy * 14 * t]);
     this.main.mesh.visible = this.tail.mesh.visible = this.visible;
     for (const r of [this.main, this.tail, ...this.roots]) { r.m.uniforms.uTime.value = time; r.m.uniforms.uFade.value = this.fade; }
   }
 }
 
-// Two amber hood tails with simple cloth physics.
+// Two orange hood tails with simple cloth physics.
 export class Tails {
   constructor(scene) {
-    this.mat = new THREE.MeshStandardMaterial({ color: 0xe07a12, roughness: 0.65, side: THREE.DoubleSide, emissive: 0x3a1500 });
+    this.mat = new THREE.MeshStandardMaterial({ color: 0xd4641a, roughness: 0.65, side: THREE.DoubleSide, emissive: 0x3a1500 });
     this.t = [-1, 1].map(side => {
       const N = 11, pts = Array.from({ length: N }, () => ({ p: new THREE.Vector3(), o: new THREE.Vector3() }));
       const g = new THREE.BufferGeometry(), idx = [];

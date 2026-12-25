@@ -13,23 +13,23 @@ app.whenReady().then(async () => {
   try {
     await wait(700);
     const start = await js('({x:__test.body.x,yaw:__test.hero.yaw,f:__test.frames})');
-    console.log('launch', JSON.stringify(start), Math.abs(start.x - 1260) < 60 && Math.abs(start.yaw) < 0.2 ? 'ok' : 'FAIL');
+    console.log('launch', JSON.stringify(start), Math.abs(start.x - 1200) < 60 && Math.abs(start.yaw) < 0.2 ? 'ok' : 'FAIL');
     console.log('triangles', await js('__test.manual(true);__test.triangles'));
-    const list = [['folded', 0], ['folded', Math.PI], ['relaxed', 0.6], ['swing', Math.PI - 0.7], ['fly', 2.4]];
-    for (const [i, [pose, yaw]] of list.entries()) {
-      await js(`{const t=__test;t.state.size=480;t.hero.flip=t.hero.flipTarget=${i > 2 ? 0 : 1};t.hero.setPose('${pose}');t.hero.yaw=t.hero.yawTarget=${yaw};t.place(750,150);t.run(2.5,true)}`);
+    const list = [['folded', 0, 'foot', 1], ['folded', Math.PI, 'foot', 1], ['swing', Math.PI - 0.7, 'hand', 0], ['climb', Math.PI / 2 + 0.3, 'wall', 0], ['knees', 0.3, 'knees', 1], ['sit', 0.5, 'seat', 0]];
+    for (const [i, [pose, yaw, grip, roll]] of list.entries()) {
+      await js(`{const t=__test;t.state.size=480;t.place(750,${[90, 90, 90, 400, 60, 420][i]});t.stance('${grip}',${roll},'${pose}',${yaw});t.portrait(${i > 2});t.run(1.5,true)}`);
       await js(`document.body.style.background='${i % 2 ? '#1b1f27' : '#e9ecf1'}'`);
       await shot(`pose${i}-${pose}`);
     }
     // Tray and installer icon
-    await js(`document.body.style.background='transparent';{const t=__test;t.portrait(true);t.state.size=1500;t.hero.flip=t.hero.flipTarget=0;t.hero.setPose('folded');t.hero.yaw=t.hero.yawTarget=0.35;t.place(750,700);t.run(2.5,true);window.__h=t.hero.head}`);
+    await js(`document.body.style.background='transparent';{const t=__test;t.portrait(true);t.state.size=1500;t.place(750,700);t.stance('hand',0,'folded',0.35);t.run(2.5,true);window.__h=t.hero.head}`);
     await wait(250);
     const h = await js('({x:__h.x,y:-__h.y})'), full = await w.webContents.capturePage(), k = full.getSize().width / 1500;
     fs.mkdirSync(path.join(__dirname, '..', 'assets'), { recursive: true });
     const box = { x: Math.round((h.x - 185) * k), y: Math.max(0, Math.round((h.y - 170) * k)), width: Math.round(370 * k), height: Math.round(370 * k) };
     fs.writeFileSync(path.join(__dirname, '..', 'assets', 'icon.png'), full.crop(box).resize({ width: 256, height: 256, quality: 'best' }).toPNG());
     // Drag and fling with real input events
-    await js(`document.body.style.background='#e9ecf1';{const t=__test;t.portrait(false);t.state.size=130;t.hero.flip=t.hero.flipTarget=1;t.hero.setPose('folded');t.hero.yaw=t.hero.yawTarget=0;t.place(900,240);t.run(1,true)}`);
+    await js(`document.body.style.background='#e9ecf1';{const t=__test;t.portrait(false);t.state.size=130;t.place(900,140);t.stance('foot',1,'folded',0);t.run(1,true)}`);
     const c = await js('({x:Math.round(__test.hero.centre.x),y:Math.round(-__test.hero.centre.y)})');
     const mouse = (type, x, y, m = []) => w.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1, modifiers: m });
     mouse('mouseMove', c.x, c.y); mouse('mouseDown', c.x, c.y);
@@ -37,16 +37,27 @@ app.whenReady().then(async () => {
     const held = await js('__test.body.x'); mouse('mouseUp', c.x - 280, c.y + 80); await wait(60);
     await js('__test.run(4,true)'); const back = await js('__test.body.x');
     console.log('drag', Math.round(held), 'settled', Math.round(back), held < 760 && Math.abs(back - 900) < 90 ? 'ok' : 'FAIL');
-    await js(`{const t=__test;t.state.size=130;t.hero.flip=t.hero.flipTarget=1;t.hero.setPose('folded');t.hero.yaw=t.hero.yawTarget=0;t.place(1250,240);t.run(1,true);t.startSwing()}`);
-    let minX = 1e9, maxX = 0, low = 0, bad = 0;
-    for (let i = 0; i < 40; i++) {
-      const s = await js(`__test.run(.2);({x:__test.body.x,y:-__test.body.y,m:__test.mode})`);
-      if (!Number.isFinite(s.x + s.y)) bad++;
-      minX = Math.min(minX, s.x); maxX = Math.max(maxX, s.x); low = Math.max(low, s.y);
-      if (i % 3 === 0 && i < 27) await shot(`swing${String(i).padStart(2, '0')}`);
-      if (i % 3 === 0) console.log(i, s.m, Math.round(s.x), Math.round(s.y));
+    // Real-size pictures of each resting place
+    await js(`__test.window({id:7,x:420,y:330,w:640})`);
+    for (const kind of ['wall', 'knees', 'window']) {
+      await js(`{const t=__test;t.place(${kind === 'wall' ? 1300 : 760},120);t.stance('foot',1,'folded',0);t.run(.3,true);t.restOn('${kind}');t.run(3)}`);
+      console.log('rest', kind, (await js('__test.perch')) === kind ? 'ok' : 'FAIL'); await shot('rest-' + kind);
     }
-    console.log(JSON.stringify({ minX, maxX, low, bad, ok: !bad && minX < 400 && maxX > 1100 && low < 700 }));
+    await js('__test.window(null);__test.run(.3)'); console.log('window closed ->', await js('__test.mode'));
+    // Four simulated minutes on their own
+    const seen = {}; let still = 0, worst = 0, px = 0, py = 0, minX = 1e9, maxX = 0, maxLen = 0, bad = 0;
+    for (let k = 0; k < 24; k++) {
+      const rows = await js(`(()=>{const t=__test,o=[];t.window(${k % 2 ? '{id:9,x:300,y:360,w:700}' : 'null'});for(let i=0;i<50;i++){t.run(.2,false,true);o.push([t.mode,t.perch,t.body.x,-t.body.y,t.len])}return o})()`);
+      for (const [m, p, x, y, l] of rows) {
+        const n = m === 'rest' ? 'rest:' + p : m; seen[n] = (seen[n] || 0) + 0.2;
+        still = Math.hypot(x - px, y - py) < 2 ? still + 0.2 : 0; worst = Math.max(worst, still); px = x; py = y;
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x); maxLen = Math.max(maxLen, l);
+        if (!Number.isFinite(x + y) || x < -1 || x > 1501 || y < -1 || y > 800) bad++;
+      }
+    }
+    for (const n in seen) seen[n] = Math.round(seen[n]);
+    console.log('soak seconds per activity', JSON.stringify(seen));
+    console.log(JSON.stringify({ minX, maxX, maxLen, longestStill: worst, bad, ok: !bad && minX < 300 && maxX > 1200 && worst < 14 }));
   } catch (e) { console.error(e); process.exitCode = 1; }
   app.quit();
 });

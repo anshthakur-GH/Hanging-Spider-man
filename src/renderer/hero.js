@@ -23,11 +23,22 @@ export class Hero {
     this.cur = {}; this.vel = {};
     for (const k of [...LIMBS, 'torso', 'head']) { this.cur[k] = new THREE.Vector3(...POSES.folded[k]); this.vel[k] = new THREE.Vector3(); }
     this.yaw = 0; this.yawVel = 0; this.yawTarget = 0;
-    this.flip = 1; this.flipTarget = 1;   // 1 = hanging upside down by the ankle, 0 = upright by the hand
+    this.roll = 1; this.rollTarget = 1;   // half turns: 1 = upside down, 0 = upright
+    this.grip = 'foot'; this.weight = { foot: 1, hand: 0, knees: 0, seat: 0, wall: 0 };   // which part touches the strand or surface
+    this.spin = 0; this.spinTarget = 0;   // mid-air somersault, turned about the body's centre
+    this.climb = 0; this.headTurn = 0;
     this.lean = 0; this.time = 0; this.scale = 72;
     this.head = new THREE.Vector3(); this.feet = new THREE.Vector3(); this.nape = new THREE.Vector3(); this.centre = new THREE.Vector3();
   }
   setPose(name) { this.pose = name; }
+  hold(grip, roll, pose) { this.grip = grip; this.rollTarget = roll; this.pose = pose; }
+  snap() {                                 // finish every transition at once
+    for (const k in this.weight) this.weight[k] = k === this.grip ? 1 : 0;
+    this.roll = this.rollTarget; this.spin = this.spinTarget = 0;
+    for (const k in this.cur) { this.cur[k].set(...POSES[this.pose][k]); this.vel[k].set(0, 0, 0); }
+  }
+  somersault(dir) { this.spin = 0; this.spinTarget = dir * 2 * Math.PI; }
+  get settled() { return this.roll === this.rollTarget && this.weight[this.grip] === 1 && !this.spinTarget; }
   update(dt, x, y, angle, energy) {
     this.time += dt;
     const t = this.time, P = POSES[this.pose], c = this.cur;
@@ -38,17 +49,26 @@ export class Hero {
       if (this.pose === 'wave' && k === 'foreL') v1.x += Math.sin(t * 9) * 0.55;
       if (this.pose === 'relaxed' && k.startsWith('fore')) v1.x += Math.sin(t * 1.1 + (k === 'foreL' ? 0 : 1)) * 0.08;
       if (k.startsWith('shin') || k.startsWith('fore')) v1.z += Math.sin(t * 2.3 + k.length) * 0.05 * energy;
+      if (this.pose === 'sit' && k.startsWith('shin')) v1.z += Math.sin(t * 2.2 + (k === 'shinL' ? 0 : 2.4)) * 0.28;
+      if (this.pose === 'climb') {          // opposite hand and foot reach together
+        const w = Math.sin(this.climb) * (k.endsWith('L') ? 1 : -1);
+        if (k.startsWith('arm')) v1.y += w * 0.35;
+        if (k.startsWith('leg')) v1.y -= w * 0.28;
+      }
+      if (k === 'head') v1.y += this.headTurn;
       const stiff = k.startsWith('arm') || k.startsWith('leg') ? 95 : 70;
       this.vel[k].addScaledVector(v1.sub(c[k]), stiff * dt).multiplyScalar(Math.exp(-13 * dt));
       c[k].addScaledVector(this.vel[k], dt);
     }
     this.yawVel += (this.yawTarget - this.yaw) * 7 * dt; this.yawVel *= Math.exp(-3.6 * dt);
     this.yaw += this.yawVel * dt;
-    const df = this.flipTarget - this.flip;
-    this.flip += Math.sign(df) * Math.min(Math.abs(df), dt / 0.62);
+    const move = (a, b, r) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), r);
+    this.roll = move(this.roll, this.rollTarget, dt / 0.5);
+    for (const k in this.weight) this.weight[k] = move(this.weight[k], k === this.grip ? 1 : 0, dt / 0.42);
+    if (this.spinTarget) { this.spin = move(this.spin, this.spinTarget, dt * 2 * Math.PI / 0.58); if (this.spin === this.spinTarget) this.spin = this.spinTarget = 0; }
     this.lean += (angle - this.lean) * (1 - Math.exp(-14 * dt));
 
-    const f = smooth(this.flip), b = this.bones, g = this.group;
+    const f = smooth(this.roll), b = this.bones, g = this.group;
     g.quaternion.setFromAxisAngle(Z, this.lean + Math.PI * f).multiply(q1.setFromAxisAngle(Y, this.yaw * (f > 0.5 ? -1 : 1)));
     g.scale.setScalar(this.scale);
     g.position.set(0, 0, 0);
@@ -67,11 +87,19 @@ export class Hero {
     }
     // Place the body so the gripping hand or wrapped ankle sits exactly on the end of the strand.
     g.updateMatrixWorld(true);
-    b.handR.localToWorld(v1.set(-0.045, -0.045, 0.012));
-    b.footR.localToWorld(v2.set(0, 0.03, 0));
-    v1.lerp(v2, f);
+    v1.set(0, 0, 0); let total = 0;
+    const touch = (bone, x0, y0, z0, w) => { if (w > 0) { v1.addScaledVector(b[bone].localToWorld(v2.set(x0, y0, z0)), w); total += w; } };
+    const w = this.weight;
+    touch('handR', -0.045, -0.045, 0.012, w.hand); touch('footR', 0, 0.03, 0, w.foot); touch('hips', 0, -0.095, -0.03, w.seat);
+    touch('shinL', 0, 0, 0, w.knees / 2); touch('shinR', 0, 0, 0, w.knees / 2);
+    for (const n of ['handL', 'handR', 'footL', 'footR']) touch(n, 0, -0.03, 0.03, w.wall / 4);
+    v1.divideScalar(total || 1);
     g.position.set(x - v1.x, y - v1.y, -v1.z);
     g.updateMatrixWorld(true);
+    if (this.spin) {
+      b.spine.getWorldPosition(v2); q1.setFromAxisAngle(Z, this.spin);
+      g.quaternion.premultiply(q1); g.position.sub(v2).applyQuaternion(q1).add(v2); g.updateMatrixWorld(true);
+    }
     b.head.localToWorld(this.head.set(0, 0.17, 0));
     b.shinL.localToWorld(this.feet.set(0, -0.2, 0));
     b.head.localToWorld(this.nape.set(0, 0.0, -0.075));
