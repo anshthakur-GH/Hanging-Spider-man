@@ -39,6 +39,12 @@ app.whenReady().then(async () => {
     console.log('drag', Math.round(held), 'settled', Math.round(back), held < 760 && Math.abs(back - 900) < 90 ? 'ok' : 'FAIL');
     // Real-size pictures of each resting place
     await js(`__test.window({id:7,x:420,y:330,w:640})`);
+    for (const [kind, x] of [['sideL', 14], ['sideR', 1486]]) {
+      await js(`{const t=__test;t.state.size=300;t.place(750,120);t.stance('foot',1,'folded',0);t.run(.3,true);t.restOn('${kind}');for(let i=0;i<150&&t.mode!=='rest';i++)t.run(.1,false,true);t.run(1)}`);
+      const s = await js('({p:__test.perch,x:__test.body.x,m:__test.mode})');
+      console.log('rest', kind, Math.round(s.x), s.p === 'side' && s.m === 'rest' && Math.abs(s.x - x) < 8 ? 'ok' : 'FAIL'); await shot('rest-' + kind);
+    }
+    await js('__test.state.size=130');
     for (const kind of ['wall', 'knees', 'window']) {
       await js(`{const t=__test;t.place(${kind === 'wall' ? 1300 : 760},120);t.stance('foot',1,'folded',0);t.run(.3,true);t.restOn('${kind}');t.run(3)}`);
       console.log('rest', kind, (await js('__test.perch')) === kind ? 'ok' : 'FAIL'); await shot('rest-' + kind);
@@ -49,7 +55,7 @@ app.whenReady().then(async () => {
     for (let k = 0; k < 24; k++) {
       const rows = await js(`(()=>{const t=__test,o=[];t.window(${k % 2 ? '{id:9,x:300,y:360,w:700}' : 'null'});for(let i=0;i<50;i++){t.run(.2,false,true);o.push([t.mode,t.perch,t.body.x,-t.body.y,t.len])}return o})()`);
       for (const [m, p, x, y, l] of rows) {
-        const n = m === 'rest' ? 'rest:' + p : m; seen[n] = (seen[n] || 0) + 0.2;
+        const n = m === 'rest' ? 'rest:' + p + (p === 'side' ? (x < 750 ? ' left' : ' right') : '') : m; seen[n] = (seen[n] || 0) + 0.2;
         still = Math.hypot(x - px, y - py) < 2 ? still + 0.2 : 0; worst = Math.max(worst, still); px = x; py = y;
         minX = Math.min(minX, x); maxX = Math.max(maxX, x); maxLen = Math.max(maxLen, l);
         if (!Number.isFinite(x + y) || x < -1 || x > 1501 || y < -1 || y > 800) bad++;

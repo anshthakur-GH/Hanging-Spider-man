@@ -57,7 +57,7 @@ function buildMenu() {
     { label: 'Pause', type: 'checkbox', checked: paused, click: i => { paused = i.checked; pushState(); } },
     { label: 'Hide', type: 'checkbox', checked: hidden, click: i => { hidden = i.checked; applyVisibility(); } },
     { label: 'Swing across now', click: () => win.webContents.send('action', 'swing') },
-    { label: 'Rest now', submenu: [['On the side of the screen', 'wall'], ['From the top of the screen', 'knees'], ['On the window in front', 'window']].map(([label, a]) => ({ label, click: () => win.webContents.send('action', a) })) },
+    { label: 'Rest now', submenu: [['Hang by the legs, left side', 'sideL'], ['Hang by the legs, right side', 'sideR'], ['Climb the side of the screen', 'wall'], ['From the top of the screen', 'knees'], ['On the window in front', 'window']].map(([label, a]) => ({ label, click: () => win.webContents.send('action', a) })) },
     { label: 'Turn around now', click: () => win.webContents.send('action', 'turn') },
     { type: 'separator' },
     { label: 'Size', submenu: [radio('Tiny', 'size', 95), radio('Small', 'size', 130), radio('Medium', 'size', 180)] },

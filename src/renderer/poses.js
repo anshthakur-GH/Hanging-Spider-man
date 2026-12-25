@@ -4,7 +4,11 @@ const silkLegs = {
   legR: [-0.05, -1, 0.04], shinR: [0.02, -1, -0.04], footR: [0, -0.95, 0.3],
   legL: [0.72, -0.62, 0.42], shinL: [-0.86, -0.42, -0.2], footL: [-0.55, -0.7, 0.3]
 };
+// Both knees tucked over the side edge of the screen, shins out of sight behind it
+const sideLegs = { legL: [0.1, -1, -0.2], shinL: [0.04, -0.12, -1], footL: [0, 0.5, -0.85], legR: [-0.1, -1, -0.14], shinR: [-0.04, -0.12, -1], footR: [0, 0.5, -0.85] };
 export const POSES = {
+  side: { ...sideLegs, armL: [0.42, 0.85, 0.3], foreL: [0.05, 0.92, 0.4], handL: [0, 1, 0.2], armR: [-0.42, 0.88, 0.1], foreR: [-0.08, 0.95, 0.3], handR: [0, 1, 0.2], torso: [-0.12, 0, 0], head: [-0.12, 0, 0] },
+  sideFolded: { ...sideLegs, armL: [0.5, -0.75, 0.42], foreL: [-0.88, 0.18, 0.42], handL: [-0.9, 0.3, 0.1], armR: [-0.5, -0.72, 0.42], foreR: [0.86, 0.02, 0.52], handR: [0.9, 0.25, 0.15], torso: [0.08, 0, 0], head: [0.1, 0, 0] },
   // Hooked over the top of the monitor by both knees
   knees: { legL: [0.12, -1, 0.12], shinL: [0.05, -0.55, -0.85], footL: [0, -0.6, -0.8], legR: [-0.12, -1, 0.12], shinR: [-0.05, -0.55, -0.85], footR: [0, -0.6, -0.8],
     armL: [0.6, 0.78, 0.15], foreL: [0.1, 0.95, 0.3], handL: [0, 1, 0.2], armR: [-0.6, 0.78, 0.15], foreR: [-0.1, 0.95, 0.3], handR: [0, 1, 0.2], torso: [-0.06, 0, 0], head: [-0.05, 0, 0] },

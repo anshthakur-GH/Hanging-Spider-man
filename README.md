@@ -1,6 +1,6 @@
 # Dusk Weaver
 
-A tiny acrobat hero who hangs from a silk strand on top of your Windows desktop. They swing across the screen over whatever you are working on, somersault in mid-air, climb the sides of the screen, hang by their knees from the top, and sit on the window in front.
+A tiny acrobat hero who hangs from a silk strand on top of your Windows desktop. They swing across the screen over whatever you are working on, somersault in mid-air, hang by their legs from the left and right edges, climb the sides of the screen, hang by their knees from the top, and sit on the window in front.
 
 Dusk Weaver is an original character with their own design. This project is not affiliated with Marvel and contains no Marvel artwork.
 
