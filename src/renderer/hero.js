@@ -159,7 +159,7 @@ export class Hero {
     for (let i = 0; i < 2; i++) {
       const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dy = b.y - a.y;
       const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-      if (Math.hypot(x - a.x - dx * t, y - a.y - dy * t) < s * 0.21) return true;
+      if (Math.hypot(x - a.x - dx * t, y - a.y - dy * t) < s * 0.3) return true;
     }
     return false;
   }

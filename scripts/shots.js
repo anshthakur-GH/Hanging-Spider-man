@@ -68,6 +68,24 @@ app.whenReady().then(async () => {
     console.log('back to hanging', await until("t.mode==='hang'", 18) ? 'ok' : 'FAIL');
     await js(`{const t=__test;t.state.size=98;t.place(750,100);t.stance('foot',1,'folded',0);t.plunge()}`);
     console.log('drops low', await until('-t.body.y>330', 9) ? 'ok' : 'FAIL', 'and returns', await until('-t.body.y<230', 22) ? 'ok' : 'FAIL');
+    // Clicks: one to sit on an app, three to move again
+    const tap = async n => {
+      const p = await js('({x:Math.round(__test.hero.centre.x),y:Math.round(-__test.hero.centre.y)})');
+      for (let i = 0; i < n; i++) { mouse('mouseDown', p.x, p.y); await wait(35); mouse('mouseUp', p.x, p.y); await wait(60); }
+      await wait(560);
+    };
+    const seated = () => until("t.mode==='rest'&&t.perch==='app'", 40), at = () => js('({x:__test.body.x,y:-__test.body.y,m:__test.mode,p:__test.perch})');
+    await js(`{const t=__test;t.window(null);t.state.size=98;t.place(700,100);t.stance('foot',1,'folded',0);t.run(.2,true);t.setWindows([{id:5,x:900,y:300,w:500,free:[[910,1390]]}])}`);
+    await tap(1); let ok = await seated(), q = await at(); await js('__test.run(40,false,true)'); let r = await at();
+    console.log('one click sits and stays', ok && Math.abs(q.y - 300) < 3 && r.p === 'app' && Math.abs(r.y - 300) < 3 ? 'ok' : 'FAIL'); await js('__test.run(.02)'); await shot('rest-app');
+    await js('__test.seat({id:5,x:800,y:360,w:500});__test.run(2,false,true)'); q = await at();
+    console.log('rides along', Math.abs(q.x - r.x + 100) < 4 && Math.abs(q.y - 360) < 4 ? 'ok' : 'FAIL');
+    await js(`__test.setWindows([{id:6,x:-8,y:-8,w:1516,free:[[10,1490]]}]);__test.seat(null);__test.run(.1)`); await wait(100);
+    ok = await seated(); q = await at(); console.log('window closed, moves to a maximized one', ok && Math.abs(q.y - 55) < 3 ? 'ok' : 'FAIL');
+    await js('__test.run(1)'); await shot('rest-app-max');
+    await tap(3); console.log('three clicks move again', !(await js('__test.parked')) && await until("t.mode==='travel'", 6) ? 'ok' : 'FAIL');
+    await js(`{const t=__test;t.place(700,100);t.stance('foot',1,'folded',0);t.setWindows([])}`); await tap(1);
+    console.log('no windows open', !(await js('__test.parked')) ? 'ok' : 'FAIL');
     // Cross to another screen on each side and arrive on it
     for (const side of ['right', 'left', 'up', 'down']) {
       await js(`{const t=__test;t.state.size=98;t.place(750,100);t.stance('foot',1,'folded',0);t.state.sides={${side}:2};t.restOn('cross')}`);

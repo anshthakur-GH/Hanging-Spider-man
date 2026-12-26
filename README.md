@@ -30,7 +30,8 @@ While you use the mouse or keyboard, Dusk Weaver moves far less. About six secon
 
 ## Controls
 
-- Drag Dusk Weaver with the left mouse button and let go to fling them. Clicks anywhere else go to your apps.
+- Click Dusk Weaver once and they go and sit on one of your open windows until told otherwise. Click three times and they move around again.
+- Drag them with the left mouse button and let go to fling them. Clicks anywhere else go to your apps.
 - Right-click the tray icon to pause, hide, rest somewhere, resize, change how active they are, start with Windows, or quit.
 
 ## How it works

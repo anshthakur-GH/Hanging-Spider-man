@@ -6,5 +6,8 @@ contextBridge.exposeInMainWorld('desktop', {
   onBusy: cb => ipcRenderer.on('busy', (_e, b) => cb(b)),
   cross: side => ipcRenderer.send('cross', String(side)),
   onEnter: cb => ipcRenderer.on('enter', (_e, v) => cb(v)),
+  windows: room => ipcRenderer.invoke('windows', Number(room)),
+  track: id => ipcRenderer.send('track', Number(id) || 0),
+  onSeat: cb => ipcRenderer.on('seat', (_e, w) => cb(w)),
   onAction: cb => ipcRenderer.on('action', (_e, a) => cb(a))
 });

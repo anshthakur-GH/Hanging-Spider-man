@@ -1,8 +1,8 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { createFullscreenWatcher } = require('./fullscreen');
-const { neighbours } = require('./displays');
+const { createFullscreenWatcher, describe, listWindows } = require('./fullscreen');
+const { neighbours, openSpots } = require('./displays');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -10,7 +10,7 @@ const DEFAULTS = { version: 3, size: 98, activity: 'normal', hideInFullscreen: t
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = { ...DEFAULTS };
 let displayId = null;                                    // the screen the hero is on
-let win, tray, watcher, busyTimer;
+let win, tray, watcher, busyTimer, seatTimer;
 let paused = false, hidden = false, fullscreenApp = false;
 
 function loadSettings() {
@@ -70,6 +70,8 @@ function buildMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Pause', type: 'checkbox', checked: paused, click: i => { paused = i.checked; pushState(); } },
     { label: 'Hide', type: 'checkbox', checked: hidden, click: i => { hidden = i.checked; applyVisibility(); } },
+    { label: 'Sit on an app', click: () => win.webContents.send('action', 'app') },
+    { label: 'Move around', click: () => win.webContents.send('action', 'roam') },
     { label: 'Swing across now', click: () => win.webContents.send('action', 'swing') },
     { label: 'Rest now', submenu: [['Hang by the legs, left side', 'sideL'], ['Hang by the legs, right side', 'sideR'], ['Climb the side of the screen', 'wall'], ['From the top of the screen', 'knees'], ['On the window in front', 'window']].map(([label, a]) => ({ label, click: () => win.webContents.send('action', a) })) },
     { label: 'Make a gesture', click: () => win.webContents.send('action', 'gesture') },
@@ -102,6 +104,25 @@ app.whenReady().then(() => {
     if (e.sender === win.webContents) win.setIgnoreMouseEvents(!on, { forward: true });
   });
   applyStartup();
+  // Windows to sit on. Only positions are read, never titles or contents.
+  const local = r => { const o = display().bounds, d = screen.screenToDipRect(null, r); return { ...r, x: d.x - o.x, y: d.y - o.y, width: d.width, height: d.height }; };
+  const own = Number(win.getNativeWindowHandle().readBigUInt64LE(0));
+  ipcMain.handle('windows', (e, room) => {
+    if (e.sender !== win.webContents) return [];
+    try { return openSpots(listWindows(own).map(local), display().bounds, room); } catch (err) { console.warn('Could not list windows:', err.message); return []; }
+  });
+  ipcMain.on('track', (e, id) => {
+    if (e.sender !== win.webContents) return;
+    clearInterval(seatTimer); if (!id) return;
+    let last = '';
+    const look = () => {
+      if (win.isDestroyed()) return;
+      const d = describe(id), r = d && { x: d.rect.left, y: d.rect.top, width: d.rect.right - d.rect.left, height: d.rect.bottom - d.rect.top };
+      const s = r ? local(r) : null, seat = s && { id, x: s.x, y: s.y, w: s.width }, key = JSON.stringify(seat);
+      if (key !== last) { last = key; win.webContents.send('seat', seat); }
+    };
+    look(); seatTimer = setInterval(look, 60);
+  });
   ipcMain.on('cross', (e, side) => {
     if (e.sender !== win.webContents) return;
     const next = neighbours(screen.getAllDisplays(), display())[side];
@@ -126,5 +147,5 @@ app.whenReady().then(() => {
     win.webContents.send('window', w);
   }, Number(win.getNativeWindowHandle().readBigUInt64LE(0)));
 });
-app.on('will-quit', () => { clearInterval(busyTimer); if (watcher) watcher.stop(); });
+app.on('will-quit', () => { clearInterval(busyTimer); clearInterval(seatTimer); if (watcher) watcher.stop(); });
 app.on('window-all-closed', () => app.quit());

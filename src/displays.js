@@ -13,3 +13,21 @@ function neighbours(list, current) {
   return out;
 }
 module.exports = { neighbours };
+
+// From windows listed front to back, finds stretches of top edge that nothing in front covers.
+function openSpots(windows, area, room) {
+  const out = [];
+  windows.forEach((w, i) => {
+    if (!w.seat || w.y > area.height - 60 || w.y < -40) return;
+    const y = Math.max(w.y, room);                       // tight against the top: sit a little lower, over the title bar
+    let free = [[Math.max(w.x, 0) + 10, Math.min(w.x + w.width, area.width) - 10]];
+    for (const o of windows.slice(0, i)) {
+      if (o.y > y || o.y + o.height < y) continue;
+      free = free.flatMap(([a, b]) => [[a, Math.min(b, o.x)], [Math.max(a, o.x + o.width), b]].filter(([c, d]) => d > c));
+    }
+    free = free.filter(([a, b]) => b - a >= room * 2);
+    if (free.length) out.push({ id: w.id, x: w.x, y: w.y, w: w.width, free });
+  });
+  return out;
+}
+module.exports.openSpots = openSpots;

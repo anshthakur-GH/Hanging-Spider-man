@@ -4,7 +4,7 @@ const SHELL = new Set(['Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTr
 let api;
 function load() {
   if (api) return api;
-  const koffi = require('koffi'), user32 = koffi.load('user32.dll'), shell32 = koffi.load('shell32.dll');
+  const koffi = require('koffi'), user32 = koffi.load('user32.dll'), shell32 = koffi.load('shell32.dll'), dwm = koffi.load('dwmapi.dll');
   koffi.struct('RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
   koffi.struct('MONITORINFO', { cbSize: 'uint32_t', rcMonitor: 'RECT', rcWork: 'RECT', dwFlags: 'uint32_t' });
   return api = {
@@ -16,6 +16,9 @@ function load() {
     iconic: user32.func('bool __stdcall IsIconic(intptr_t hwnd)'),
     visible: user32.func('bool __stdcall IsWindowVisible(intptr_t hwnd)'),
     style: user32.func('long __stdcall GetWindowLongW(intptr_t hwnd, int index)'),
+    next: user32.func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint32_t cmd)'),
+    top: user32.func('intptr_t __stdcall GetTopWindow(intptr_t hwnd)'),
+    attribute: dwm.func('long __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ int *value, uint32_t size)'),
     monitor: user32.func('intptr_t __stdcall MonitorFromWindow(intptr_t hwnd, uint32_t flags)'),
     info: user32.func('bool __stdcall GetMonitorInfoW(intptr_t mon, _Inout_ MONITORINFO *mi)'),
     state: shell32.func('int __stdcall SHQueryUserNotificationState(_Out_ int *state)')
@@ -32,7 +35,22 @@ function describe(h) {
   const m = mi.rcMonitor, covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
   const zoomed = a.zoomed(h), captioned = (a.style(h, -16) & 0xC00000) === 0xC00000;
   // An ordinary maximized window can also overhang the screen, but it still has a title bar.
-  return { rect: r, zoomed, fullscreen: covers && !(zoomed && captioned) };
+  return { rect: r, zoomed, captioned, fullscreen: covers && !(zoomed && captioned) };
+}
+// Ordinary app windows, front to back. Overlays, tool windows and hidden store apps are left out.
+function listWindows(ownHandle) {
+  const a = load(), out = [];
+  for (let h = Number(a.top(0)), n = 0; h && n < 2000; h = Number(a.next(h, 2)), n++) {
+    if (h === ownHandle || !a.visible(h) || (a.style(h, -20) & 0x080000A0)) continue;
+    const d = describe(h), cloaked = [0];
+    if (!d) continue;
+    a.attribute(h, 14, cloaked, 4);
+    if (cloaked[0]) continue;
+    const width = d.rect.right - d.rect.left, height = d.rect.bottom - d.rect.top;
+    if (width < 40 || height < 40) continue;
+    out.push({ id: h, x: d.rect.left, y: d.rect.top, width, height, seat: !d.fullscreen && d.captioned && width > 240 && height > 120 });
+  }
+  return out;
 }
 function createFullscreenWatcher(onChange, onWindow, ownHandle) {
   try { load(); } catch (e) { console.warn('Fullscreen detection is off:', e.message); return { stop() {} }; }
@@ -53,4 +71,4 @@ function createFullscreenWatcher(onChange, onWindow, ownHandle) {
   const timer = setInterval(check, 150);
   return { stop: () => clearInterval(timer) };
 }
-module.exports = { createFullscreenWatcher, describe };
+module.exports = { createFullscreenWatcher, describe, listWindows };
