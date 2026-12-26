@@ -24,11 +24,13 @@ export class Hero {
     for (const k of [...LIMBS, 'torso', 'head']) { this.cur[k] = new THREE.Vector3(...POSES.folded[k]); this.vel[k] = new THREE.Vector3(); }
     this.yaw = 0; this.yawVel = 0; this.yawTarget = 0;
     this.roll = 1; this.rollTarget = 1;   // half turns: 1 = upside down, 0 = upright
-    this.grip = 'foot'; this.weight = { foot: 1, hand: 0, knees: 0, seat: 0, wall: 0, floor: 0 };   // which part touches the strand or surface
+    this.grip = 'foot'; this.weight = { foot: 1, hand: 0, knees: 0, seat: 0, wall: 0, floor: 0, lie: 0 };   // which part touches the strand or surface
     this.spin = 0; this.spinTarget = 0;   // mid-air somersault, turned about the body's centre
     this.climb = 0; this.stride = 0; this.headTurn = 0; this.tempo = 1;
     this.gesture = null; this.gestureTime = 0;   // arm movement layered over the pose
     this.reach = null;                           // screen point the left arm is throwing a line at
+    this.look = { x: 0, y: 0, w: 0 };            // where the head turns, and how strongly
+    this.asleep = false; this.awake = 1;
     this.palm = new THREE.Vector3();
     this.lean = 0; this.time = 0; this.scale = 72;
     this.head = new THREE.Vector3(); this.feet = new THREE.Vector3(); this.centre = new THREE.Vector3();
@@ -61,7 +63,7 @@ export class Hero {
       if (this.reach && (k === 'armL' || k === 'foreL' || k === 'handL'))
         v1.set(this.reach.x - this.centre.x, this.reach.y - this.centre.y, 0).normalize().setZ(0.25).applyQuaternion(q1.copy(this.group.quaternion).invert());
       if (k === 'head') v1.x += Math.sin(t * 0.7) * 0.03, v1.y += Math.sin(t * 0.43) * 0.1;
-      if (k === 'torso') v1.x += Math.sin(t * 1.5) * 0.018;
+      if (k === 'torso') v1.x += this.asleep ? Math.sin(t * 1.3) * 0.07 : Math.sin(t * 1.5) * 0.018;   // slow, deep breaths when asleep
       if (this.pose === 'wave' && k === 'foreL' && !gest && !this.reach) v1.x += Math.sin(t * 9) * 0.55;
       if (this.pose === 'relaxed' && k.startsWith('fore')) v1.x += Math.sin(t * 1.1 + (k === 'foreL' ? 0 : 1)) * 0.08;
       if (k.startsWith('shin') || k.startsWith('fore')) v1.z += Math.sin(t * 2.3 + k.length) * 0.05 * energy;
@@ -82,10 +84,17 @@ export class Hero {
         v1.y += Math.sin(p) * 0.35; v1.z += Math.cos(p) * 0.35;
       }
       if (k === 'head') v1.y += this.headTurn;
+      if (k === 'head' && this.look.w > 0.01) {
+        v2.set(this.look.x - this.head.x, this.look.y - this.head.y, this.scale * 2).applyQuaternion(q1.copy(this.group.quaternion).invert());
+        const yaw = Math.atan2(v2.x, v2.z), pitch = -Math.atan2(v2.y, Math.hypot(v2.x, v2.z));
+        const w = this.look.w * (Math.abs(yaw) > 2 ? 0 : 1);          // cannot look straight behind
+        v1.x += (Math.max(-0.65, Math.min(0.65, pitch)) - v1.x) * w; v1.y += (Math.max(-1.05, Math.min(1.05, yaw)) - v1.y) * w;
+      }
       const stiff = k.startsWith('arm') || k.startsWith('leg') ? 95 : 70;
       this.vel[k].addScaledVector(v1.sub(c[k]), stiff * dt).multiplyScalar(Math.exp(-13 * dt));
       c[k].addScaledVector(this.vel[k], dt);
     }
+    this.awake += ((this.asleep ? 0.14 : 1) - this.awake) * (1 - Math.exp(-3 * dt)); this.mesh.material.userData.awake.value = this.awake;
     this.yawVel += (this.yawTarget - this.yaw) * 7 * dt; this.yawVel *= Math.exp(-3.6 * dt);
     this.yaw += this.yawVel * dt;
     const move = (a, b, r) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), r);
@@ -132,6 +141,7 @@ export class Hero {
     const b = this.bones, out = v3.set(0, 0, 0), add = (bone, x, y, z, w) => out.addScaledVector(b[bone].localToWorld(v2.set(x, y, z)), w);
     if (kind === 'hand') add('handR', -0.045, -0.045, 0.012, 1);
     else if (kind === 'foot') add('footR', 0, 0.03, 0, 1);
+    else if (kind === 'lie') add('spine', 0, 0, -0.09, 1);
     else if (kind === 'seat') add('hips', 0, -0.095, -0.03, 1);
     else if (kind === 'knees') { add('shinL', 0, 0, 0, 0.5); add('shinR', 0, 0, 0, 0.5); }
     else if (kind === 'wall') for (const n of ['handL', 'handR', 'footL', 'footR']) add(n, 0, -0.03, 0.03, 0.25);
@@ -154,12 +164,12 @@ export class Hero {
     this.bones[name].quaternion.copy(q2.copy(parent).invert()).multiply(w);
     return world[name] = w;
   }
-  hit(x, y) {
+  hit(x, y, reach = 0.3) {
     const s = this.scale, pts = [this.head, this.centre, this.feet];
     for (let i = 0; i < 2; i++) {
       const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dy = b.y - a.y;
       const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-      if (Math.hypot(x - a.x - dx * t, y - a.y - dy * t) < s * 0.3) return true;
+      if (Math.hypot(x - a.x - dx * t, y - a.y - dy * t) < s * reach) return true;
     }
     return false;
   }

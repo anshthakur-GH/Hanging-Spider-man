@@ -18,6 +18,13 @@ npm start
 
 `npm run dist` builds a Windows installer into `dist/`.
 
+## Play
+
+- **Pointer:** they watch your pointer, reach for it when it rests close by, and sometimes hang from it. Move it quickly and they let go. They leave it alone while you type.
+- **Petting:** rub the pointer back and forth over them. Poke them too often and they sulk.
+- **Night naps:** between 11 pm and 6 am, once you have been away for four minutes, they sleep in a silk hammock. Click to wake them.
+- **Focus timer:** start it from the tray menu. They sit quietly beside a ring that shows the time left, then celebrate.
+
 ## Quiet while you work
 
 While you use the mouse or keyboard, Dusk Weaver moves far less. About six seconds after you stop, they get lively again. The app only reads how long ago the last input was, never what you typed or clicked. You can turn this off in the tray menu.

@@ -1,7 +1,7 @@
 {
   "name": "dusk-weaver",
   "productName": "Dusk Weaver",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A tiny original acrobat hero who hangs from a silk strand on top of your Windows desktop.",
   "main": "src/main.js",
   "private": true,

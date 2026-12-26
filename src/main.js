@@ -6,7 +6,7 @@ const { neighbours, openSpots } = require('./displays');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
-const DEFAULTS = { version: 3, size: 98, activity: 'normal', hideInFullscreen: true, quietWhileWorking: true, startWithWindows: true };
+const DEFAULTS = { version: 3, size: 98, activity: 'normal', hideInFullscreen: true, quietWhileWorking: true, naps: true, cursorPlay: true, startWithWindows: true };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = { ...DEFAULTS };
 let displayId = null;                                    // the screen the hero is on
@@ -30,7 +30,7 @@ function applyStartup() {
 }
 function pushState() {
   const d = display(), inset = d.bounds.y + d.bounds.height - d.workArea.y - d.workArea.height;   // taskbar height
-  if (win && !win.isDestroyed()) win.webContents.send('state', { size: settings.size, activity: settings.activity, paused, inset, sides: neighbours(screen.getAllDisplays(), d) });
+  if (win && !win.isDestroyed()) win.webContents.send('state', { size: settings.size, activity: settings.activity, naps: settings.naps, cursor: settings.cursorPlay, paused, inset, sides: neighbours(screen.getAllDisplays(), d) });
 }
 function applyVisibility() {
   if (!win || win.isDestroyed()) return;
@@ -72,6 +72,8 @@ function buildMenu() {
     { label: 'Hide', type: 'checkbox', checked: hidden, click: i => { hidden = i.checked; applyVisibility(); } },
     { label: 'Sit on an app', click: () => win.webContents.send('action', 'app') },
     { label: 'Move around', click: () => win.webContents.send('action', 'roam') },
+    { label: 'Focus timer', submenu: [['25 minutes', 25], ['50 minutes', 50], ['Stop', 0]].map(([label, m]) => ({ label, click: () => win.webContents.send('action', 'focus:' + m) })) },
+    { label: 'Nap now', click: () => win.webContents.send('action', 'nap') },
     { label: 'Swing across now', click: () => win.webContents.send('action', 'swing') },
     { label: 'Rest now', submenu: [['Hang by the legs, left side', 'sideL'], ['Hang by the legs, right side', 'sideR'], ['Climb the side of the screen', 'wall'], ['From the top of the screen', 'knees'], ['On the window in front', 'window']].map(([label, a]) => ({ label, click: () => win.webContents.send('action', a) })) },
     { label: 'Make a gesture', click: () => win.webContents.send('action', 'gesture') },
@@ -87,6 +89,8 @@ function buildMenu() {
       click: i => { settings.hideInFullscreen = i.checked; saveSettings(); applyVisibility(); } },
     { label: 'Stay quiet while I work', type: 'checkbox', checked: settings.quietWhileWorking,
       click: i => { settings.quietWhileWorking = i.checked; saveSettings(); } },
+    { label: 'Play with my pointer', type: 'checkbox', checked: settings.cursorPlay, click: i => { settings.cursorPlay = i.checked; saveSettings(); pushState(); } },
+    { label: 'Nap at night', type: 'checkbox', checked: settings.naps, click: i => { settings.naps = i.checked; saveSettings(); pushState(); } },
     { label: 'Start with Windows', type: 'checkbox', checked: settings.startWithWindows, enabled: app.isPackaged,
       click: i => { settings.startWithWindows = i.checked; saveSettings(); applyStartup(); } },
     { type: 'separator' },
@@ -135,9 +139,12 @@ app.whenReady().then(() => {
   screen.on('display-removed', changed);
   screen.on('display-added', () => { changed(); setTimeout(() => { if (!win.isDestroyed()) win.webContents.send('action', 'cross'); }, 4000); });   // go and look at the new screen
   // Any mouse or keyboard input counts as working; only the time since the last input is read.
-  let busy = null;
+  let busy = null, idle = -1;
   busyTimer = setInterval(() => {
-    const now = settings.quietWhileWorking && powerMonitor.getSystemIdleTime() < 6;
+    if (win.isDestroyed()) return;
+    const secs = powerMonitor.getSystemIdleTime();
+    if (secs !== idle) { idle = secs; win.webContents.send('idle', secs); }
+    const now = settings.quietWhileWorking && secs < 6;
     if (now !== busy && !win.isDestroyed()) { busy = now; win.webContents.send('busy', now); }
   }, 500);
   win.webContents.on('did-finish-load', () => { busy = null; });

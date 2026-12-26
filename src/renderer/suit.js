@@ -10,12 +10,14 @@ export function buildSuit() {
     sheenRoughness: 0.42,
     sheenColor: new THREE.Color(0x90a8c8)
   });
+  m.userData.awake = { value: 1 };                       // eyes squint/close when asleep
   m.onBeforeCompile = s => {
+    s.uniforms.uAwake = m.userData.awake;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRest;varying vec3 vRestN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest=position;vRestN=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vRest;varying vec3 vRestN;
+      varying vec3 vRest;varying vec3 vRestN;uniform float uAwake;
       vec3 suitGlow;float suitRough;vec3 suitRim;
 
       float fill(float d){float w=max(fwidth(d),1e-5);return 1.-smoothstep(-w*.65,w*.65,d);}
@@ -131,14 +133,16 @@ export function buildSuit() {
         float u1=1.-u;
         float topY=u1*u1*inner.y+2.*u1*u*topCtrl.y+u*u*outer.y;
         float botY=u1*u1*inner.y+2.*u1*u*botCtrl.y+u*u*outer.y;
-        float insideY=max(q.y-topY,botY-q.y);
+        float midY=mix(botY,topY,.45);
+        float openT=mix(midY,topY,uAwake);
+        float openB=mix(midY,botY,uAwake);
+        float insideY=max(q.y-openT,openB-q.y);
         float dxIn=max(inner.x-q.x,0.);
         float dxOut=max(q.x-outer.x,0.);
         float lens=max(insideY,max(dxIn*1.12,dxOut*1.12));
-        if(q.x<inner.x) lens=length(vec2(q.x-inner.x,q.y-inner.y))-.014;
-        if(q.x>outer.x) lens=length(vec2(q.x-outer.x,q.y-outer.y))-.012;
+        if(q.x<inner.x) lens=length(vec2(q.x-inner.x,q.y-inner.y))-.014*uAwake;
+        if(q.x>outer.x) lens=length(vec2(q.x-outer.x,q.y-outer.y))-.012*uAwake;
         // Bold angular black outer frame, thickest across upper-outer brow & outer wing tip
-        float midY=mix(botY,topY,.45);
         float browThick=.058+.064*smoothstep(.20,.92,u)*smoothstep(-.08,.16,q.y-midY);
         float outerWing=smoothstep(.62,1.0,u)*.042;
         float innerBridge=smoothstep(.16,.0,u)*.012;
@@ -198,7 +202,7 @@ export function buildSuit() {
           c=mix(c,lensCol,inLens);
           suitRough=mix(suitRough,.22,inFrame);
           suitRough=mix(suitRough,.14,inLens);
-          suitGlow=vec3(.90,.95,1.)*inLens*.28;
+          suitGlow=vec3(.90,.95,1.)*inLens*.28*uAwake;
         } else if(isArm){
           // TRUE Advanced Suit arms:
           // - Upper arm / bicep / tricep: BLUE (with sleek narrow red shoulder strap flowing from traps across top edge)

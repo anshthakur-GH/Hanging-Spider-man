@@ -9,6 +9,9 @@ const sideLegs = { legL: [0.1, -1, -0.2], shinL: [0.04, -0.12, -1], footL: [0, 0
 const flat = { footL: [0.1, -0.45, 0.9], footR: [-0.1, -0.45, 0.9] };
 const standLegs = { legL: [0.13, -1, 0.05], shinL: [0.04, -1, -0.06], legR: [-0.13, -1, 0.02], shinR: [-0.04, -1, -0.04], ...flat };
 export const POSES = {
+  // Asleep on their back in the hammock, one arm behind the head
+  sleep: { legL: [0.12, -0.8, 0.62], shinL: [0.02, -0.98, -0.12], footL: [0.05, -0.8, 0.55], legR: [-0.1, -0.95, 0.3], shinR: [0.02, -0.96, 0.26], footR: [-0.05, -0.75, 0.6],
+    armL: [0.45, -0.8, 0.42], foreL: [-0.75, -0.3, 0.55], handL: [-0.9, -0.2, 0.2], armR: [-0.72, 0.62, 0.05], foreR: [0.72, 0.62, -0.3], handR: [0.9, 0.2, -0.3], torso: [0.5, 0, 0], head: [0.25, 0.1, 0.08] },
   stand: { ...standLegs, armL: [0.34, -0.94, 0], foreL: [0.05, -0.95, 0.3], handL: [0, -1, 0.2], armR: [-0.34, -0.94, 0], foreR: [-0.05, -0.95, 0.3], handR: [0, -1, 0.2], torso: [0, 0, 0], head: [0, 0, 0] },
   walk: { ...standLegs, armL: [0.24, -0.97, 0], foreL: [0.02, -0.85, 0.5], handL: [0, -0.8, 0.5], armR: [-0.24, -0.97, 0], foreR: [-0.02, -0.85, 0.5], handR: [0, -0.8, 0.5], torso: [0.08, 0, 0], head: [-0.04, 0, 0] },
   // Right arm up, ready to shoot a line at the top of the screen
@@ -55,6 +58,14 @@ export const POSES = {
 // Arm gestures layered over any pose. move(t) returns small offsets per limb.
 const S = Math.sin;
 export const GESTURES = {
+  // Being petted: a happy full-body wiggle
+  wiggle: { torso: [0, 0, 0], head: [-0.1, 0, 0], armL: [0.6, -0.7, 0.35], foreL: [0.35, 0.8, 0.45], handL: [0, 1, 0.2], armR: [-0.6, -0.7, 0.35], foreR: [-0.35, 0.8, 0.45], handR: [0, 1, 0.2],
+    move: t => ({ torso: [0, S(t * 11) * 0.3, S(t * 11) * 0.16], head: [0, -S(t * 11) * 0.25, S(t * 5.5) * 0.25], foreL: [S(t * 11) * 0.3, 0, 0], foreR: [S(t * 11) * 0.3, 0, 0] }) },
+  // Poked once too often: arms folded, chin up
+  sulk: { armL: [0.5, -0.75, 0.42], foreL: [-0.88, 0.18, 0.42], handL: [-0.9, 0.3, 0.1], armR: [-0.5, -0.72, 0.42], foreR: [0.86, 0.02, 0.52], handR: [0.9, 0.25, 0.15], torso: [-0.05, 0, 0], head: [-0.22, 0, 0],
+    move: t => ({ head: [0, t < 1.2 ? S(t * 10) * 0.35 : 0, 0] }) },
+  yawn: { armL: [0.5, 0.85, 0.1], foreL: [0.12, 1, 0], handL: [0, 1, 0], armR: [-0.5, 0.85, 0.1], foreR: [-0.12, 1, 0], handR: [0, 1, 0], torso: [-0.12, 0, 0], head: [-0.3, 0, 0],
+    move: t => ({ armL: [S(t * 2) * 0.15, 0, 0], armR: [-S(t * 2) * 0.15, 0, 0] }) },
   wave: { armL: [0.85, 0.35, 0.3], foreL: [0.35, 0.9, 0.2], handL: [0.2, 1, 0.1], move: t => ({ foreL: [S(t * 8) * 0.5, 0, 0] }) },
   salute: { armR: [-0.85, 0.12, 0.45], foreR: [0.6, 0.72, 0.25], handR: [0.8, 0.5, 0], move: t => ({ foreR: [t > 1.3 ? -0.7 : 0, 0, t > 1.3 ? 0.5 : 0] }) },
   point: { armL: [0.35, 0, 1], foreL: [0.12, 0.05, 1], handL: [0, 0, 1], move: t => ({ foreL: [S(t * 6) * 0.12, S(t * 6) * 0.25, 0] }) },

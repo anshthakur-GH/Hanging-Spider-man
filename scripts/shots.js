@@ -16,6 +16,7 @@ app.whenReady().then(async () => {
     console.log('launch', JSON.stringify(start), Math.abs(start.x - 1200) < 60 && Math.abs(start.yaw) < 0.2 ? 'ok' : 'FAIL');
     console.log('triangles', await js('__test.manual(true);__test.triangles'));
     const part = process.env.PART;                      // 'looks' or 'soak' runs one half
+    if (part === 'play') { await require('./play')({ w, js, wait, shot }); app.quit(); return; }
     if (part !== 'soak') {
     const list = [['folded', 0, 'foot', 1], ['folded', Math.PI, 'foot', 1], ['swing', Math.PI - 0.7, 'hand', 0], ['climb', Math.PI / 2 + 0.3, 'wall', 0], ['knees', 0.3, 'knees', 1], ['sit', 0.5, 'seat', 0]];
     for (const [i, [pose, yaw, grip, roll]] of list.entries()) {

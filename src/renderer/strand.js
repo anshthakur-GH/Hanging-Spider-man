@@ -126,3 +126,43 @@ export class ThrownLine {
     for (const r of [this.line, ...this.burst]) { r.m.uniforms.uFade.value = fade; r.m.uniforms.uTime.value = t; }
   }
 }
+
+// A little silk hammock slung from the top edge. Some threads pass behind the sleeper and some in front.
+export class Hammock {
+  constructor(scene) {
+    this.g = 0; this.x = this.y = 0; this.half = 124;
+    this.long = Array.from({ length: 9 }, (_, i) => { const r = ribbon(2.1, 0.9, scene, i > 4 ? 5 : 0, 40); r.mesh.position.z = i > 4 ? 90 : -90; return r; });
+    this.cross = Array.from({ length: 11 }, () => { const r = ribbon(1.9, 1.1, scene, 5, 6); r.mesh.position.z = 90; return r; });
+    this.show(false);
+  }
+  show(v) { for (const r of [...this.long, ...this.cross]) r.mesh.visible = v; }
+  update(dt, time, on, x, y) {
+    if (on) { this.x = x; this.y = y; }
+    this.g = Math.max(0, Math.min(1, this.g + (on ? dt / 0.9 : -dt / 0.7)));
+    this.show(this.g > 0); if (!this.g) return;
+    const { x: cx, half, g } = this, deep = -this.y, e = g * g * (3 - 2 * g);
+    const at = (s, t) => {                               // s: -1 back to 1 front, t: 0 to 1 along
+      const u = 2 * t - 1, bowl = Math.pow(1 - u * u, 0.72), depth = (s > 0.1 ? deep + 2 - s * 13 : deep + 5) * e;
+      return [cx + u * half + s * 11 * (1 - bowl) + Math.sin(time * 0.8) * 3 * bowl, 2 - depth * bowl];   // threads fan out along the edge
+    };
+    this.long.forEach((r, i) => r.draw(t => at(i / 4 - 1, t)));
+    this.cross.forEach((r, i) => { const t = 0.24 + i * 0.052; r.draw(u => at(0.25 + u * 0.75, t)); });
+    for (const r of [...this.long, ...this.cross]) { r.m.uniforms.uFade.value = 0.8 * (on ? 1 : g); r.m.uniforms.uTime.value = time; }
+  }
+}
+
+// A silk ring that unwinds as the focus timer runs down
+export class TimerRing {
+  constructor(scene) {
+    this.track = ribbon(2.2, 1.1, scene, 6, 48); this.left = ribbon(5, 0.7, scene, 7, 64);
+    for (const r of [this.track, this.left]) { r.mesh.position.z = 120; r.mesh.visible = false; }
+    this.x = this.y = null;
+  }
+  update(dt, x, y, part) {
+    const on = part > 0; this.track.mesh.visible = this.left.mesh.visible = on;
+    if (!on) { this.x = null; return; }
+    const k = this.x === null ? 1 : 1 - Math.exp(-7 * dt); this.x += (x - this.x) * k; this.y += (y - this.y) * k;
+    const R = 14, arc = (from, to) => t => { const a = Math.PI / 2 - (from + (to - from) * t) * 2 * Math.PI; return [this.x + Math.cos(a) * R, this.y + Math.sin(a) * R]; };
+    this.track.m.uniforms.uFade.value = 0.35; this.track.draw(arc(0, 1)); this.left.draw(arc(0, Math.max(0.01, part)));
+  }
+}
