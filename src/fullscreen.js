@@ -56,16 +56,21 @@ function createFullscreenWatcher(onChange, onWindow, ownHandle) {
   try { load(); } catch (e) { console.warn('Fullscreen detection is off:', e.message); return { stop() {} }; }
   let last = false, lastKey = '', game = 0;
   const check = () => {
-    const h = Number(api.foreground()), d = h && h !== ownHandle ? describe(h) : null, st = [0];
-    if (d && d.fullscreen) game = h;
-    // Keep hiding when focus moves to another screen while the game is still up.
-    else if (game) { const g = describe(game); if (!g || !g.fullscreen) game = 0; }
-    api.state(st);                                     // 3 = exclusive Direct3D game, 4 = presentation
-    const now = !!game || st[0] === 3 || st[0] === 4;
-    const spot = d && !d.fullscreen && !d.zoomed ? { id: h, x: d.rect.left, y: d.rect.top, width: d.rect.right - d.rect.left, height: d.rect.bottom - d.rect.top } : null;
-    const key = JSON.stringify(spot);
-    if (key !== lastKey) { lastKey = key; onWindow(spot); }
-    if (now !== last) { last = now; onChange(now); }
+    try {
+      const h = Number(api.foreground()), d = h && h !== ownHandle ? describe(h) : null, st = [0];
+      if (d && d.fullscreen) game = h;
+      // Keep hiding when focus moves to another screen while the game is still up.
+      else if (game) { const g = describe(game); if (!g || !g.fullscreen) game = 0; }
+      api.state(st);                                     // 3 = exclusive Direct3D game, 4 = presentation
+      const now = !!game || st[0] === 3 || st[0] === 4;
+      const spot = d && !d.fullscreen && !d.zoomed ? { id: h, x: d.rect.left, y: d.rect.top, width: d.rect.right - d.rect.left, height: d.rect.bottom - d.rect.top } : null;
+      const key = JSON.stringify(spot);
+      if (key !== lastKey) { lastKey = key; onWindow(spot); }
+      if (now !== last) { last = now; onChange(now); }
+    } catch (e) {
+      console.warn('Fullscreen check error:', e.message);
+      if (last) { last = false; game = 0; onChange(false); }
+    }
   };
   check();
   const timer = setInterval(check, 150);

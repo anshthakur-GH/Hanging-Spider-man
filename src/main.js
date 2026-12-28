@@ -4,10 +4,16 @@ const fs = require('fs');
 const { createFullscreenWatcher, describe, listWindows } = require('./fullscreen');
 const { neighbours, openSpots } = require('./displays');
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 const DEFAULTS = { version: 3, size: 98, activity: 'normal', hideInFullscreen: true, quietWhileWorking: true, naps: true, cursorPlay: true, startWithWindows: true };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+const logFile = () => path.join(app.getPath('userData'), 'startup.log');
+function log(msg) {
+  try { fs.appendFileSync(logFile(), `${new Date().toISOString()} ${msg}\n`); } catch { /* ignore */ }
+}
+process.on('uncaughtException', err => log(`uncaughtException: ${err && err.stack || err}`));
+process.on('unhandledRejection', err => log(`unhandledRejection: ${err && err.stack || err}`));
 let settings = { ...DEFAULTS };
 let displayId = null;                                    // the screen the hero is on
 let win, tray, watcher, busyTimer, seatTimer;
@@ -35,11 +41,17 @@ function pushState() {
 function applyVisibility() {
   if (!win || win.isDestroyed()) return;
   const show = !hidden && !(fullscreenApp && settings.hideInFullscreen);
-  if (show && !win.isVisible()) { win.showInactive(); win.setAlwaysOnTop(true, 'screen-saver'); }
-  if (!show && win.isVisible()) win.hide();
+  if (show) {
+    if (!win.isVisible()) win.showInactive();
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setIgnoreMouseEvents(true, { forward: true });
+  } else if (win.isVisible()) {
+    win.hide();
+  }
 }
 function fitToDisplay() {
   const d = display(), b = d.bounds; displayId = d.id;
+  if (!b || b.width < 100 || b.height < 100) return;
   // One pixel short, so Windows does not mistake the overlay for a fullscreen app.
   const to = { x: b.x, y: b.y, width: b.width, height: b.height - 1 };
   win.setBounds(to); win.setBounds(to);                  // the second call corrects the size when the screens use different scaling
@@ -57,9 +69,10 @@ function createWindow() {
   win.setIgnoreMouseEvents(true, { forward: true });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
-  win.webContents.on('render-process-gone', () => win.reload());
+  win.webContents.on('render-process-gone', (_e, details) => { log(`render-process-gone: ${details && details.reason}`); setTimeout(() => { if (win && !win.isDestroyed()) win.reload(); }, 500); });
+  win.webContents.on('did-fail-load', (_e, code, desc) => { log(`did-fail-load: ${code} ${desc}`); setTimeout(() => { if (win && !win.isDestroyed()) win.loadFile(path.join(__dirname, 'renderer', 'index.html')); }, 1500); });
+  win.webContents.on('did-finish-load', () => { fitToDisplay(); pushState(); applyVisibility(); log(`loaded visible=${win.isVisible()} fullscreen=${fullscreenApp}`); });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  win.webContents.on('did-finish-load', () => { pushState(); applyVisibility(); });
 }
 
 function buildMenu() {
@@ -98,7 +111,16 @@ function buildMenu() {
   ]));
 }
 
+app.on('second-instance', () => {
+  if (!win || win.isDestroyed()) return;
+  hidden = false;
+  fitToDisplay();
+  applyVisibility();
+  buildMenu();
+});
+
 app.whenReady().then(() => {
+  log(`start packaged=${app.isPackaged} exec=${process.execPath}`);
   loadSettings();
   createWindow();
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'icon.png')).resize({ width: 32, height: 32, quality: 'best' }));
@@ -108,6 +130,16 @@ app.whenReady().then(() => {
     if (e.sender === win.webContents) win.setIgnoreMouseEvents(!on, { forward: true });
   });
   applyStartup();
+  const refresh = why => {
+    if (!win || win.isDestroyed()) return;
+    log(`refresh:${why}`);
+    fitToDisplay();
+    applyVisibility();
+  };
+  powerMonitor.on('resume', () => setTimeout(() => refresh('resume'), 1500));
+  powerMonitor.on('unlock-screen', () => setTimeout(() => refresh('unlock'), 800));
+  // Re-assert overlay bounds/visibility shortly after Windows login finishes settling
+  setTimeout(() => refresh('boot-settle'), 4000);
   // Windows to sit on. Only positions are read, never titles or contents.
   const local = r => { const o = display().bounds, d = screen.screenToDipRect(null, r); return { ...r, x: d.x - o.x, y: d.y - o.y, width: d.width, height: d.height }; };
   const own = Number(win.getNativeWindowHandle().readBigUInt64LE(0));
